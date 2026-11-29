@@ -241,7 +241,7 @@ export const NOTIFY_KINDS = {
     description: "Quando arriva un messaggio dal modulo contatti di core829.net.",
     defaultEnabled: true,
     render: (d) => ({
-      subject: `Nuova richiesta dal sito: ${d.name}`,
+      subject: `Nuova richiesta${d.service ? ` · ${d.service}` : " dal sito"}: ${d.name}`,
       heading: "Nuova richiesta dal sito",
       body: `${d.name}${d.company ? ` (${d.company})` : ""} — ${d.email}${d.service ? `\nServizio: ${d.service}` : ""}${d.budget ? `\nBudget: ${d.budget}` : ""}\n\n${d.message}`,
       ctaLabel: "Apri le richieste",

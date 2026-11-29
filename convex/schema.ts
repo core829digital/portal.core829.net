@@ -460,6 +460,8 @@ export default defineSchema({
     sentAt: v.optional(v.number()),
     /** Evita email ripetute per lo stesso evento in una finestra di tempo. */
     dedupeKey: v.optional(v.string()),
+    /** Solo per l'amministrazione: «Rispondi» va a questo indirizzo (es. il visitatore che ha scritto dal sito). */
+    replyTo: v.optional(v.string()),
   })
     .index("by_createdAt", ["createdAt"])
     .index("by_clientId_and_createdAt", ["clientId", "createdAt"])

@@ -100,7 +100,7 @@ export const forDelivery = internalQuery({
   handler: async (ctx, args) => {
     const n = await ctx.db.get("notifications", args.notificationId);
     if (!n || n.status !== "queued") return null;
-    return { audience: n.audience, to: n.to, subject: n.subject, heading: n.heading, body: n.body, ctaLabel: n.ctaLabel ?? null, ctaPath: n.ctaPath ?? null, attachmentStorageId: n.attachmentStorageId ?? null, attachmentName: n.attachmentName ?? null };
+    return { audience: n.audience, to: n.to, subject: n.subject, heading: n.heading, body: n.body, ctaLabel: n.ctaLabel ?? null, ctaPath: n.ctaPath ?? null, attachmentStorageId: n.attachmentStorageId ?? null, attachmentName: n.attachmentName ?? null, replyTo: n.replyTo ?? null };
   },
 });
 

@@ -18,6 +18,8 @@ export type NotifyInput = {
   logOnly?: boolean;
   /** Invio deciso a mano dall'amministratore: ignora l'interruttore del tipo (che governa solo l'invio automatico). Le esclusioni del cliente restano valide. */
   ignoreSetting?: boolean;
+  /** Solo email all'amministrazione: indirizzo per «Rispondi» (es. chi ha scritto dal sito). */
+  replyTo?: string;
 };
 
 /** Destinatari per l'amministrazione: NOTIFY_ADMIN_EMAILS, altrimenti gli indirizzi autorizzati al login. */
@@ -69,6 +71,7 @@ export async function notify(ctx: MutationCtx, kind: NotifyKind, input: NotifyIn
       attachmentName: input.attachmentName,
       createdAt: now,
       dedupeKey,
+      replyTo: spec.audience === "admin" && input.replyTo && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(input.replyTo) ? input.replyTo.slice(0, 320) : undefined,
     };
 
     let recipients: string[] = [];
@@ -81,6 +84,12 @@ export async function notify(ctx: MutationCtx, kind: NotifyKind, input: NotifyIn
     } else {
       recipients = adminRecipients();
       if (recipients.length === 0) skipReason = "Nessun destinatario configurato (NOTIFY_ADMIN_EMAILS o ADMIN_EMAILS).";
+      // Anche sul telefono (Telegram), una sola volta per evento e solo se configurato: oggetto + link, niente dati sensibili.
+      if (!input.logOnly && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+        const site = (env.SITE_URL ?? "").split(",")[0].trim().replace(/\/+$/, "");
+        const path = safePath(input.ctaPath);
+        await ctx.scheduler.runAfter(0, internal.telegram.send, { text: base.subject, url: site && path ? `${site}${path}` : undefined });
+      }
     }
 
     if (skipReason) {

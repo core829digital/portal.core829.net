@@ -63,3 +63,23 @@ export async function verifyWebhook(input: {
   }
   return fail;
 }
+
+/**
+ * Intestazioni firmate (stesso standard) per inviare un corpo JSON a un altro sistema CORE829.
+ * `body` deve essere ESATTAMENTE il testo inviato.
+ */
+export async function signWebhook(input: { secret: string; id: string; body: string; nowMs: number }): Promise<Record<string, string>> {
+  const keyBytes = base64ToBytes(input.secret.startsWith(PREFIX) ? input.secret.slice(PREFIX.length) : input.secret);
+  if (!keyBytes || keyBytes.length === 0) throw new Error("segreto non valido");
+  const timestamp = Math.floor(input.nowMs / 1000);
+  const key = await crypto.subtle.importKey("raw", keyBytes as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${input.id}.${timestamp}.${input.body}`)));
+  let binary = "";
+  for (const b of mac) binary += String.fromCharCode(b);
+  return {
+    "content-type": "application/json",
+    "webhook-id": input.id,
+    "webhook-timestamp": String(timestamp),
+    "webhook-signature": `v1,${btoa(binary)}`,
+  };
+}
