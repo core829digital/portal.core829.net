@@ -400,6 +400,21 @@ export default defineSchema({
     .index("by_clientId", ["clientId"])
     .index("by_status_and_createdAt", ["status", "createdAt"]),
 
+  /** Iscritti alla newsletter di core829.net (doppio consenso gia' confermato dal sito; il sito li invia firmati). */
+  siteSubscribers: defineTable({
+    email: v.string(),
+    locale: v.optional(v.string()),
+    /** Da dove si e' iscritto (es. "footer", "blog", "newsletter-page"). */
+    source: v.optional(v.string()),
+    status: v.union(v.literal("active"), v.literal("unsubscribed")),
+    /** Momento della conferma del doppio consenso. */
+    confirmedAt: v.number(),
+    unsubscribedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_email", ["email"])
+    .index("by_status_and_createdAt", ["status", "createdAt"]),
+
   /** Risposte inviate dal portale alle richieste del sito (email da clients@core829.net). */
   siteReplies: defineTable({
     messageId: v.id("siteMessages"),

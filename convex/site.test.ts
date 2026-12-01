@@ -51,6 +51,39 @@ afterEach(() => {
   delete process.env.SITE_BRIDGE_SECRET;
 });
 
+describe("newsletter dal sito", () => {
+  const sub = (extra: Record<string, unknown> = {}) => ({ action: "subscribe", email: "Mario@Azienda.it", locale: "it", source: "footer", ...extra });
+  it("iscrive, e' idempotente per email, disiscrive e riattiva", async () => {
+    const { t } = await setup();
+    expect(await (await post(t, "/site/newsletter", sub(), { id: "n1" })).json()).toEqual({ ok: true, status: "created" });
+    expect(await (await post(t, "/site/newsletter", sub(), { id: "n1" })).json()).toEqual({ ok: true, status: "duplicate" });
+    expect(await (await post(t, "/site/newsletter", sub({ source: "blog:x" }), { id: "n2" })).json()).toEqual({ ok: true, status: "updated" });
+    let rows = await t.run((ctx) => ctx.db.query("siteSubscribers").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ email: "mario@azienda.it", status: "active", locale: "it", source: "blog:x" });
+    expect(await (await post(t, "/site/newsletter", { action: "unsubscribe", email: "mario@azienda.it" }, { id: "n3" })).json()).toEqual({ ok: true, status: "unsubscribed" });
+    rows = await t.run((ctx) => ctx.db.query("siteSubscribers").collect());
+    expect(rows[0].status).toBe("unsubscribed");
+    expect(await (await post(t, "/site/newsletter", sub(), { id: "n4" })).json()).toEqual({ ok: true, status: "reactivated" });
+    expect(await (await post(t, "/site/newsletter", { action: "unsubscribe", email: "mai@visto.it" }, { id: "n5" })).json()).toEqual({ ok: true, status: "unknown" });
+  });
+  it("rifiuta richieste non firmate o non valide", async () => {
+    const { t } = await setup();
+    expect((await t.fetch("/site/newsletter", { method: "POST", body: JSON.stringify(sub()) })).status).toBe(401);
+    expect((await post(t, "/site/newsletter", sub({ action: "boh" }))).status).toBe(400);
+    expect((await post(t, "/site/newsletter", sub({ email: "non-email" }))).status).toBe(400);
+    expect(await t.run((ctx) => ctx.db.query("siteSubscribers").collect())).toHaveLength(0);
+  });
+  it("l'elenco e' riservato agli amministratori", async () => {
+    const { t, admin, stranger } = await setup();
+    await post(t, "/site/newsletter", sub(), { id: "n1" });
+    const r = await admin.query(api.site.subscribers, {});
+    expect(r.totals).toMatchObject({ active: 1, unsubscribed: 0 });
+    expect(r.items[0]).toMatchObject({ email: "mario@azienda.it", status: "active" });
+    expect(await code(stranger.query(api.site.subscribers, {}))).not.toBe("OK");
+  });
+});
+
 describe("endpoint firmati del sito core829.net", () => {
   it("il modulo contatti arriva nel portale; lo stesso invio ripetuto non crea doppioni", async () => {
     const { t } = await setup();

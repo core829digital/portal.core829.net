@@ -201,6 +201,30 @@ http.route({
   }),
 });
 
+/** Iscrizione/disiscrizione alla newsletter di core829.net (firmata dal server del sito, dopo il doppio consenso). */
+http.route({
+  path: "/site/newsletter",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const call = await readSiteCall(request);
+    if (!call.ok) return siteReply(call.status, { error: call.status === 503 ? "not_configured" : call.status === 401 ? "unauthorized" : "bad_request" });
+    const { action, email, locale, source } = call.body;
+    if ((action !== "subscribe" && action !== "unsubscribe") || typeof email !== "string") return siteReply(400, { error: "bad_request" });
+    try {
+      const r = await ctx.runMutation(internal.site.receiveSubscriber, {
+        eventId: call.id,
+        action,
+        email,
+        locale: typeof locale === "string" ? locale : undefined,
+        source: typeof source === "string" ? source : undefined,
+      });
+      return siteReply(200, { ok: true, status: r.status });
+    } catch {
+      return siteReply(400, { error: "bad_request" });
+    }
+  }),
+});
+
 /** Visita a una pagina (solo contatore giornaliero). Il sito la invia soltanto se il visitatore ha accettato gli analytics. */
 http.route({
   path: "/site/event",
