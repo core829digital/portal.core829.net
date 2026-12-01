@@ -62,6 +62,51 @@ export const receiveMessage = internalMutation({
   },
 });
 
+/** Iscrizione o disiscrizione alla newsletter (il sito ha gia' verificato il doppio consenso). Idempotente per email. */
+export const receiveSubscriber = internalMutation({
+  args: {
+    eventId: v.string(),
+    action: v.union(v.literal("subscribe"), v.literal("unsubscribe")),
+    email: v.string(),
+    locale: v.optional(v.string()),
+    source: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ status: "created" | "reactivated" | "updated" | "unsubscribed" | "duplicate" | "unknown" }> => {
+    const seen = await ctx.db
+      .query("webhookEvents")
+      .withIndex("by_eventId", (q) => q.eq("eventId", args.eventId))
+      .unique();
+    if (seen) return { status: "duplicate" };
+    const email = cleanEmail(args.email);
+    const now = Date.now();
+    const existing = await ctx.db
+      .query("siteSubscribers")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .unique();
+    let status: "created" | "reactivated" | "updated" | "unsubscribed" | "unknown";
+    if (args.action === "subscribe") {
+      const locale = args.locale && isSiteLocale(args.locale) ? args.locale : undefined;
+      const source = args.source && /^[a-z0-9:_-]{1,60}$/i.test(args.source) ? args.source : undefined;
+      if (!existing) {
+        await ctx.db.insert("siteSubscribers", { email, locale, source, status: "active", confirmedAt: now, createdAt: now });
+        status = "created";
+      } else {
+        const wasOut = existing.status === "unsubscribed";
+        await ctx.db.patch("siteSubscribers", existing._id, { status: "active", confirmedAt: now, unsubscribedAt: undefined, ...(locale ? { locale } : {}), ...(source ? { source } : {}) });
+        status = wasOut ? "reactivated" : "updated";
+      }
+    } else if (existing) {
+      await ctx.db.patch("siteSubscribers", existing._id, { status: "unsubscribed", unsubscribedAt: now });
+      status = "unsubscribed";
+    } else {
+      status = "unknown";
+    }
+    await ctx.db.insert("webhookEvents", { eventId: args.eventId, type: "site.newsletter", receivedAt: now });
+    await audit(ctx, { actorType: "system", action: `site.newsletter_${args.action}`, resourceType: "siteSubscriber", resourceId: email });
+    return { status };
+  },
+});
+
 export const recordView = internalMutation({
   args: { path: v.string() },
   handler: async (ctx, args): Promise<boolean> => {
@@ -169,6 +214,35 @@ export const messages = query({
       createdAt: m.createdAt,
       clientId: m.clientId ?? null,
     }));
+  },
+});
+
+/** Iscritti alla newsletter (ultimi 500) con i totali. Solo amministratori. */
+export const subscribers = query({
+  args: { status: v.optional(v.union(v.literal("active"), v.literal("unsubscribed"))) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const status = args.status;
+    const rows =
+      status === undefined
+        ? await ctx.db.query("siteSubscribers").order("desc").take(500)
+        : await ctx.db
+            .query("siteSubscribers")
+            .withIndex("by_status_and_createdAt", (q) => q.eq("status", status))
+            .order("desc")
+            .take(500);
+    const active = await ctx.db
+      .query("siteSubscribers")
+      .withIndex("by_status_and_createdAt", (q) => q.eq("status", "active"))
+      .take(5001);
+    const unsubscribed = await ctx.db
+      .query("siteSubscribers")
+      .withIndex("by_status_and_createdAt", (q) => q.eq("status", "unsubscribed"))
+      .take(5001);
+    return {
+      items: rows.map((s) => ({ id: s._id, email: s.email, locale: s.locale ?? null, source: s.source ?? null, status: s.status, confirmedAt: s.confirmedAt, unsubscribedAt: s.unsubscribedAt ?? null })),
+      totals: { active: active.length, unsubscribed: unsubscribed.length, capped: active.length > 5000 || unsubscribed.length > 5000 },
+    };
   },
 });
 

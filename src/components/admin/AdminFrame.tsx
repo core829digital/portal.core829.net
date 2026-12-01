@@ -21,6 +21,7 @@ import {
   LayoutTemplate,
   Link2,
   LogOut,
+  MailCheck,
   Megaphone,
   PenLine,
   Receipt,
@@ -111,6 +112,7 @@ function Frame({ children }: { children: ReactNode }) {
       items: [
         { href: "/admin/site", label: "Panoramica", icon: Globe, exact: true },
         { href: "/admin/site/messages", label: "Richieste dal sito", icon: Inbox },
+        { href: "/admin/site/subscribers", label: "Iscritti newsletter", icon: MailCheck },
         { href: "/admin/site/seo", label: "SEO", icon: SearchCheck },
         { href: "/admin/site/announcement", label: "Avviso in testata", icon: Megaphone },
       ],
