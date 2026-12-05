@@ -33,3 +33,25 @@ Impostazioni → Billing → Portale clienti: aggiornamento metodo di pagamento 
 
 ## Contabilità
 Il cliente riceve **una sola** fattura: quella fiscale. Disattivare le email di ricevuta/fattura di Stripe verso il cliente (Impostazioni → Billing). Alla commercialista vanno gli estratti dei payout di Stripe per riconciliare gli incassi; le commissioni di Stripe sono fatturate da Stripe Payments Europe (Irlanda).
+
+## Ciclo automatico di un abbonamento (nuovi clienti)
+
+Per ogni cliente con un servizio ricorrente il portale fa tutto da solo. **Tu non crei fatture.**
+
+1. **Crei il cliente** e il suo **abbonamento** (nome, importo, periodicità, *prossimo rinnovo*).
+2. **Addebito automatico:** su Abbonamenti clicchi «Addebito automatico» e mandi il link al cliente. Lui inserisce carta o IBAN. Il primo addebito parte alla data del prossimo rinnovo.
+3. **~12 giorni prima del rinnovo** il portale crea da solo il pagamento «ABB-…» (da pagare, «Paga ora» già attivo). Il cliente lo vede subito nel portale.
+4. **10 giorni prima** il cliente riceve l'email di avviso («Non devi fare nulla» se ha l'addebito automatico); **il giorno prima** il promemoria.
+5. **Il giorno del rinnovo** Stripe addebita e il pagamento si segna da solo come **pagato**. Il rinnovo passa al mese successivo e il ciclo riparte.
+6. **Se il cliente paga prima** («Paga ora» o bonifico segnato a mano): il pagamento si chiude, il rinnovo avanza e **su Stripe l'addebito automatico viene spostato** al ciclo dopo (nessun doppio addebito). Se lo spostamento non riesce, ricevi un avviso.
+7. **Se Stripe incassa e non esiste un pagamento aperto** (es. primo addebito) e l'importo è quello dell'abbonamento, il pagamento «PAG-…» si crea da solo, già pagato. Se l'importo è diverso finisce negli «incassi da abbinare» e ricevi una mail.
+8. **La fattura fiscale** resta della commercialista: i pagamenti del portale (ABB/PAG) sono una registrazione per sapere chi ha pagato, non una fattura. Per i clienti si chiamano «Pagamento», non «Fattura».
+
+### Copia delle email ai clienti
+Ogni email inviata a un cliente arriva anche in copia nascosta a `hello@core829.net` e agli indirizzi della variabile `NOTIFY_COPY_EMAILS`:
+
+```bash
+npx convex env set --prod NOTIFY_COPY_EMAILS contact.core829@gmail.com
+```
+
+Nel Centro notifiche resta comunque lo storico di tutto ciò che è stato inviato a ogni cliente.

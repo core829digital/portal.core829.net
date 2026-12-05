@@ -138,6 +138,8 @@ export default defineSchema({
     payNowEnabled: v.optional(v.boolean()),
     /** Pagamento ricevuto tramite Stripe (pi_... oppure in_...): serve a non registrarlo due volte e a ritrovarlo in caso di rimborso. */
     stripeRef: v.optional(v.string()),
+    /** Creato dal sistema per un rinnovo di abbonamento: contiene la data di rinnovo (`nextRenewalAt`) che copre. Serve a non crearlo due volte e a far avanzare il rinnovo quando e' pagato. */
+    renewalFor: v.optional(v.number()),
   })
     .index("by_clientId", ["clientId"])
     .index("by_clientId_and_status", ["clientId", "status"])

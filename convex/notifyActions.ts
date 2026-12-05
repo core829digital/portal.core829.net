@@ -3,6 +3,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { env, internalAction } from "./_generated/server";
+import { parseAdminEmails } from "./lib/adminEmails";
 import { brandedEmail, DEFAULT_CLIENTS_FROM, OFFICIAL_EMAIL, REPLY_NOTE } from "./lib/mailFrame";
 import { sendEmail } from "./lib/resend";
 
@@ -38,7 +39,7 @@ export const deliver = internalAction({
         text,
         html,
         attachments,
-        ...(n.audience === "client" ? { replyTo: OFFICIAL_EMAIL, bcc: OFFICIAL_EMAIL } : n.replyTo ? { replyTo: n.replyTo } : {}),
+        ...(n.audience === "client" ? { replyTo: OFFICIAL_EMAIL, bcc: [...new Set([OFFICIAL_EMAIL, ...parseAdminEmails(env.NOTIFY_COPY_EMAILS)])] } : n.replyTo ? { replyTo: n.replyTo } : {}),
       });
       await ctx.runMutation(internal.notifications.result, { notificationId: args.notificationId, ok: true });
     } catch {

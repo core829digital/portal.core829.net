@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { action, env } from "./_generated/server";
+import { action, env, internalAction } from "./_generated/server";
 import { fail, INVALID_LINK_MESSAGE } from "./lib/errors";
 import { StripeApiError, stripePost } from "./lib/stripeApi";
 
@@ -171,5 +171,33 @@ export const createCustomerPortalSession = action({
       if (!session.url) return fail("BAD_STATE", GENERIC);
       return { url: session.url };
     });
+  },
+});
+
+/**
+ * Il cliente ha pagato PRIMA dell'addebito automatico (con «Paga ora» o a mano): su Stripe si sposta il prossimo addebito
+ * alla data del ciclo successivo, cosi' non paga due volte. Solo interna: la chiama il sistema dopo aver registrato l'incasso.
+ * Se Stripe non risponde, si riprova una volta dopo un'ora; se fallisce ancora, l'amministratore riceve un avviso.
+ */
+export const deferAutopay = internalAction({
+  args: { subscriptionId: v.id("subscriptions"), stripeSubscriptionId: v.string(), nextChargeAt: v.number(), attempt: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<null> => {
+    const key = env.STRIPE_SECRET_KEY;
+    if (!key) return null;
+    try {
+      await stripePost(
+        key,
+        `/subscriptions/${encodeURIComponent(args.stripeSubscriptionId)}`,
+        { trial_end: Math.floor(args.nextChargeAt / 1000), proration_behavior: "none" },
+        `defer-${args.stripeSubscriptionId}-${Math.floor(args.nextChargeAt / 1000)}`,
+      );
+    } catch {
+      if ((args.attempt ?? 0) < 1) {
+        await ctx.scheduler.runAfter(3_600_000, internal.stripeActions.deferAutopay, { ...args, attempt: 1 });
+      } else {
+        await ctx.runMutation(internal.stripe.deferFailed, { subscriptionId: args.subscriptionId });
+      }
+    }
+    return null;
   },
 });

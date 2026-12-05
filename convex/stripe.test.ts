@@ -195,16 +195,16 @@ describe("addebito automatico degli abbonamenti", () => {
     expect((await h.get("invoices", dec))?.status).toBe("paid");
   });
 
-  it("senza pagamento aperto corrispondente: incasso registrato, da abbinare, amministratore avvisato; poi si abbina a mano", async () => {
+  it("importo diverso da quello dell'abbonamento e nessun pagamento aperto: incasso registrato, da abbinare, amministratore avvisato; poi si abbina a mano", async () => {
     const h = await setup();
     await h.sub(h.clientA);
-    await post(h.t, subInvoicePaid(10700, "pi_orfano"));
+    await post(h.t, subInvoicePaid(9900, "pi_orfano"));
     const [row] = await h.admin.query(api.stripe.unmatchedByClient, { clientId: h.clientA });
-    expect(row.amountCents).toBe(10700);
+    expect(row.amountCents).toBe(9900);
     const notes = await h.t.run((ctx) => ctx.db.query("notifications").collect());
     expect(notes.some((n) => n.kind === "stripe_payment_review")).toBe(true);
 
-    const later = await h.invoice(h.clientA, "F-TARDI", 10700);
+    const later = await h.invoice(h.clientA, "F-TARDI", 9900);
     expect(await code(h.stranger.mutation(api.stripe.matchPayment, { paymentId: row.id, invoiceId: later }))).toBe("FORBIDDEN");
     expect(await code(h.admin.mutation(api.stripe.matchPayment, { paymentId: row.id, invoiceId: await h.invoice(h.clientA, "F-X", 999) }))).toBe("BAD_STATE");
     expect(await code(h.admin.mutation(api.stripe.matchPayment, { paymentId: row.id, invoiceId: later }))).toBe("OK");
