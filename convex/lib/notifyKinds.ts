@@ -210,6 +210,30 @@ export const NOTIFY_KINDS = {
       ctaLabel: "Apri lo scadenziario",
     }),
   },
+  stripe_payment_review: {
+    audience: "admin",
+    label: "Incasso Stripe da abbinare",
+    description: "Quando arriva un incasso da Stripe che non corrisponde a nessun pagamento aperto: va abbinato a mano.",
+    defaultEnabled: true,
+    render: (d) => ({
+      subject: `Incasso Stripe da abbinare: ${d.client} (${d.amount})`,
+      heading: "Incasso da abbinare",
+      body: `Stripe ha incassato ${d.amount} da ${d.client}${d.service ? ` (${d.service})` : ""}, ma nel portale non c'è un pagamento aperto con questo importo.\n\nCrea il pagamento (con il numero della fattura emessa dalla commercialista) e abbinalo all'incasso.`,
+      ctaLabel: "Apri il cliente",
+    }),
+  },
+  stripe_payment_failed: {
+    audience: "admin",
+    label: "Addebito automatico non riuscito",
+    description: "Quando Stripe non riesce ad addebitare il cliente (carta rifiutata, conto senza fondi, ecc.).",
+    defaultEnabled: true,
+    render: (d) => ({
+      subject: `Addebito non riuscito: ${d.client} (${d.amount})`,
+      heading: "Addebito automatico non riuscito",
+      body: `L'addebito di ${d.amount} a ${d.client}${d.service ? ` (${d.service})` : ""} non è andato a buon fine${d.reason ? `: ${d.reason}` : ""}.\n\nStripe ritenterà in automatico secondo le regole impostate. Se serve, contatta il cliente.`,
+      ctaLabel: "Apri il cliente",
+    }),
+  },
   ticket_new: {
     audience: "admin",
     label: "Nuovo ticket di assistenza",

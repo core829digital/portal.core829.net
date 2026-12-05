@@ -1,8 +1,9 @@
 "use client";
 
+import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ExternalLink } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Widget } from "@convex/lib/widgets";
 import { StackBar } from "@/components/dash/charts";
@@ -15,7 +16,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCents, formatDate, formatDateTime } from "@/lib/format";
 import { intervalLabel, invoiceStatusLabel, projectStatusLabel, subscriptionStatusLabel } from "@/lib/labels";
+import { UnlockGate } from "@/components/portal/PortalDocuments";
+import { errorMessage } from "@/lib/errors";
 import { useLocalFlag } from "@/lib/localFlag";
+import { toast } from "@/lib/toast";
 import { ONBOARDING_FLAG_KEY } from "@/lib/onboardingFlag";
 
 export type PortalData = FunctionReturnType<typeof api.portal.overview>;
@@ -149,8 +153,80 @@ function BillingSummary({ invoices, outstandingCents }: { invoices: PortalData["
   );
 }
 
-export function BillingWidget({ data }: { data: PortalData }) {
-  const { outstandingCents, invoices } = data.billing;
+/** Apre una pagina di Stripe solo se l'indirizzo e' davvero di Stripe (difesa in piu': il server non lo manda mai diverso). */
+function goToStripe(url: string) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === "https:" && (u.hostname === "stripe.com" || u.hostname.endsWith(".stripe.com"))) {
+      window.location.assign(u.toString());
+      return;
+    }
+  } catch {
+    // indirizzo non valido: si cade nel messaggio qui sotto
+  }
+  toast.error("Non siamo riusciti ad aprire il pagamento. Riprova tra poco o contattaci.");
+}
+
+/** «Paga ora»: compare solo se l'amministratore lo ha abilitato per quel pagamento (decide il server, non il browser). */
+function PayNowButton({ token, invoiceId, number }: { token: string | undefined; invoiceId: string; number: string }) {
+  const createSession = useAction(api.stripeActions.createPayNowSession);
+  const [busy, setBusy] = useState(false);
+  async function pay() {
+    if (!token) return toast.error("Apri di nuovo il tuo link personale per pagare.");
+    setBusy(true);
+    try {
+      const { url } = await createSession({ token, invoiceId: invoiceId as never });
+      goToStripe(url);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+    }
+  }
+  return (
+    <Button size="sm" disabled={busy} onClick={() => void pay()} aria-label={`Paga ora la fattura ${number}`}>
+      {busy ? "Apro il pagamento…" : "Paga ora"}
+    </Button>
+  );
+}
+
+function OpenStripePortal({ token, unlockToken }: { token: string; unlockToken: string }) {
+  const createSession = useAction(api.stripeActions.createCustomerPortalSession);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          goToStripe((await createSession({ token, unlockToken })).url);
+        } catch (error) {
+          toast.error(errorMessage(error));
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? "Apro…" : "Apri la gestione dei pagamenti"}
+    </Button>
+  );
+}
+
+/** Cambio carta/IBAN e ricevute su Stripe. Protetto dal codice via email, come i documenti. */
+function ManagePayment({ token }: { token: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (!token) return null;
+  return open ? (
+    <UnlockGate token={token} heading="Metodo di pagamento" intro="Per proteggere i tuoi dati di pagamento ti mandiamo un codice di 6 cifre via email." submitLabel="Continua">
+      {(unlockToken) => <OpenStripePortal token={token} unlockToken={unlockToken} />}
+    </UnlockGate>
+  ) : (
+    <Button variant="outline" onClick={() => setOpen(true)}>
+      Gestisci il metodo di pagamento
+    </Button>
+  );
+}
+
+export function BillingWidget({ data, token }: { data: PortalData; token?: string }) {
+  const { outstandingCents, invoices, canManagePayment } = data.billing;
   return (
     <Section id="billing-heading" title="Fatture e pagamenti">
       {invoices.length === 0 ? (
@@ -173,6 +249,7 @@ export function BillingWidget({ data }: { data: PortalData }) {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-lg font-semibold tabular-nums">{formatCents(invoice.amountCents)}</span>
+                  {invoice.payNow ? <PayNowButton token={token} invoiceId={invoice.id} number={invoice.number} /> : null}
                   <Badge variant={invoice.status === "paid" ? "default" : invoice.status === "overdue" ? "destructive" : "secondary"}>
                     {invoiceStatusLabel[invoice.status]}
                   </Badge>
@@ -180,6 +257,7 @@ export function BillingWidget({ data }: { data: PortalData }) {
               </li>
             ))}
           </ul>
+          {canManagePayment ? <ManagePayment token={token} /> : null}
         </>
       )}
     </Section>
@@ -199,6 +277,7 @@ export function SubscriptionsWidget({ data }: { data: PortalData }) {
                 <p className="font-medium">{s.name}</p>
                 {s.description ? <p className="text-sm text-muted-foreground">{s.description}</p> : null}
                 {s.nextRenewalAt ? <p className="text-sm text-muted-foreground">Prossimo rinnovo: {formatDate(s.nextRenewalAt)}</p> : null}
+                {s.autopay ? <p className="text-sm text-muted-foreground">Addebito automatico attivo: non devi fare nulla.</p> : null}
               </div>
               <div className="flex items-center gap-3">
                 <span className="font-semibold tabular-nums">

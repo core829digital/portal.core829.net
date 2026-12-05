@@ -6,6 +6,8 @@ import { env, httpAction } from "./_generated/server";
 import { corsHeaders } from "./lib/cors";
 import { contentDisposition } from "./lib/files";
 import { isIpAllowed } from "./lib/ipAllowlist";
+import { parseStripeEvent } from "./lib/stripeEvents";
+import { verifyStripeSignature } from "./lib/stripeSignature";
 import { verifyWebhook } from "./lib/webhookSignature";
 import { HANDLED_EVENT_TYPES } from "./webhooks";
 
@@ -276,6 +278,58 @@ http.route({
     return reply(200, { ok: true });
   }),
 });
+
+/**
+ * Webhook di Stripe: incassi, addebiti falliti, abbonamenti terminati.
+ *
+ * Stesse difese degli altri webhook: dimensione limitata, FIRMA (`Stripe-Signature`, HMAC-SHA256 con timestamp recente),
+ * risposta identica per ogni difetto di firma, nessun dettaglio dell'errore. Senza STRIPE_WEBHOOK_SECRET rifiuta tutto.
+ * Gli eventi che non ci interessano si accettano (200) e si ignorano, cosi' Stripe non li ripete.
+ */
+http.route({
+  path: "/webhooks/stripe",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const reply = (status: number, body: Record<string, unknown> = {}) =>
+      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    if (!env.STRIPE_WEBHOOK_SECRET) return reply(503, { error: "not_configured" });
+
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (Number.isFinite(declared) && declared > MAX_STRIPE_BYTES) return reply(413, { error: "too_large" });
+    const raw = await request.text();
+    if (raw.length > MAX_STRIPE_BYTES) return reply(413, { error: "too_large" });
+
+    const valid = await verifyStripeSignature({ secret: env.STRIPE_WEBHOOK_SECRET, header: request.headers.get("stripe-signature"), body: raw, nowMs: Date.now() });
+    if (!valid) return reply(401, { error: "unauthorized" });
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      return reply(400, { error: "bad_request" });
+    }
+    const event = parseStripeEvent(payload);
+    switch (event.kind) {
+      case "checkout":
+        await ctx.runMutation(internal.stripe.onCheckoutCompleted, event.args);
+        break;
+      case "invoicePaid":
+        await ctx.runMutation(internal.stripe.onInvoicePaid, event.args);
+        break;
+      case "paymentFailed":
+        await ctx.runMutation(internal.stripe.onPaymentFailed, event.args);
+        break;
+      case "subscriptionDeleted":
+        await ctx.runMutation(internal.stripe.onSubscriptionDeleted, event.args);
+        break;
+      case "ignored":
+        return reply(200, { ok: true, ignored: true });
+    }
+    return reply(200, { ok: true });
+  }),
+});
+
+const MAX_STRIPE_BYTES = 256 * 1024;
 
 const MAX_B2B_BYTES = 16 * 1024;
 const PACKAGES = ["standard", "advanced", "custom"] as const;

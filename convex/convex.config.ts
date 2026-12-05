@@ -37,6 +37,10 @@ const app = defineApp({
     TELEGRAM_BOT_TOKEN: v.optional(v.string()),
     /** Facoltativa: chat (o gruppo) Telegram che riceve le notifiche dell'amministrazione. */
     TELEGRAM_CHAT_ID: v.optional(v.string()),
+    /** Chiave segreta di Stripe (sk_test_... in prova, sk_live_... in produzione). SEGRETA: mai nel codice. Senza, i pagamenti online sono spenti. */
+    STRIPE_SECRET_KEY: v.optional(v.string()),
+    /** Segreto di firma dei webhook di Stripe (whsec_...). SEGRETO. Senza, l'endpoint /webhooks/stripe rifiuta tutto. */
+    STRIPE_WEBHOOK_SECRET: v.optional(v.string()),
   },
 });
 

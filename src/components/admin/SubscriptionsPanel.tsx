@@ -1,7 +1,7 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
-import { Plus } from "lucide-react";
+import { useAction, useMutation, useQuery } from "convex/react";
+import { Copy, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
@@ -128,6 +128,21 @@ export function SubscriptionsPanel({ clientId }: { clientId: Id<"clients"> }) {
   const setStatus = useMutation(api.subscriptions.setStatus);
   const [createOpen, setCreateOpen] = useState(false);
   const [toCancel, setToCancel] = useState<Subscription | null>(null);
+  const createAutopayLink = useAction(api.stripeActions.createAutopayLink);
+  const [autopay, setAutopay] = useState<{ name: string; url: string } | null>(null);
+  const [autopayBusy, setAutopayBusy] = useState<string | null>(null);
+
+  async function makeAutopayLink(s: Subscription) {
+    setAutopayBusy(s._id);
+    try {
+      const { url } = await createAutopayLink({ subscriptionId: s._id });
+      setAutopay({ name: s.name, url });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setAutopayBusy(null);
+    }
+  }
 
   async function apply(subscription: Subscription, status: Subscription["status"]) {
     try {
@@ -196,9 +211,15 @@ export function SubscriptionsPanel({ clientId }: { clientId: Id<"clients"> }) {
                   </TableCell>
                   <TableCell>
                     <Badge variant={s.status === "active" ? "default" : "secondary"}>{subscriptionStatusLabel[s.status]}</Badge>
+                    {s.stripeSubscriptionId ? <div className="mt-1 text-xs text-muted-foreground">Addebito automatico attivo</div> : null}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap justify-end gap-2">
+                      {s.status === "active" && !s.stripeSubscriptionId ? (
+                        <Button size="sm" variant="outline" disabled={autopayBusy === s._id} onClick={() => void makeAutopayLink(s)}>
+                          {autopayBusy === s._id ? "Creo il link…" : "Addebito automatico"}
+                        </Button>
+                      ) : null}
                       {s.status === "active" ? (
                         <Button size="sm" variant="outline" onClick={() => void apply(s, "paused")}>
                           Metti in pausa
@@ -223,6 +244,33 @@ export function SubscriptionsPanel({ clientId }: { clientId: Id<"clients"> }) {
         </div>
       )}
       {createOpen ? <CreateSubscriptionDialog open clientId={clientId} onClose={() => setCreateOpen(false)} /> : null}
+      <Dialog open={autopay !== null} onOpenChange={(o) => (o ? undefined : setAutopay(null))}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Link per l&apos;addebito automatico</DialogTitle>
+            <DialogDescription>
+              Mandalo al cliente per «{autopay?.name ?? ""}»: sceglie carta o addebito SEPA e autorizza una volta sola. Se l&apos;abbonamento ha una data di rinnovo futura, il primo addebito parte quel giorno.
+            </DialogDescription>
+          </DialogHeader>
+          <input readOnly aria-label="Link per il cliente" value={autopay?.url ?? ""} onFocus={(e) => e.currentTarget.select()} className="w-full rounded-md border bg-background px-3 py-2 text-xs" />
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={async () => {
+                if (!autopay) return;
+                try {
+                  await navigator.clipboard.writeText(autopay.url);
+                  toast.success("Link copiato.");
+                } catch {
+                  toast.error("Copia non riuscita: selezionalo e copialo a mano.");
+                }
+              }}
+            >
+              <Copy aria-hidden /> Copia il link
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         open={toCancel !== null}
         title="Annullare l'abbonamento?"

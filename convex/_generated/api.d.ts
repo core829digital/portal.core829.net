@@ -94,6 +94,8 @@ import type * as signActions from "../signActions.js";
 import type * as signatures from "../signatures.js";
 import type * as site from "../site.js";
 import type * as siteMail from "../siteMail.js";
+import type * as stripe from "../stripe.js";
+import type * as stripeActions from "../stripeActions.js";
 import type * as subscriptions from "../subscriptions.js";
 import type * as telegram from "../telegram.js";
 import type * as tickets from "../tickets.js";
@@ -181,6 +183,8 @@ declare const fullApi: ApiFromModules<{
   signatures: typeof signatures;
   site: typeof site;
   siteMail: typeof siteMail;
+  stripe: typeof stripe;
+  stripeActions: typeof stripeActions;
   subscriptions: typeof subscriptions;
   telegram: typeof telegram;
   tickets: typeof tickets;

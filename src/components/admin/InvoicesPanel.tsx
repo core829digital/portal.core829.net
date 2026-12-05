@@ -220,6 +220,29 @@ export function InvoicesPanel({ clientId }: { clientId: Id<"clients"> }) {
   const suggestions = useQuery(api.invoices.linkSuggestions, { clientId });
   const [createOpen, setCreateOpen] = useState(false);
   const [confirm, setConfirm] = useState<{ invoice: Invoice; status: InvoiceStatus } | null>(null);
+  const setPayNow = useMutation(api.invoices.setPayNow);
+  const matchPayment = useMutation(api.stripe.matchPayment);
+  const unmatched = useQuery(api.stripe.unmatchedByClient, { clientId });
+
+  async function togglePayNow(invoice: Invoice) {
+    const enabled = invoice.payNowEnabled !== true;
+    try {
+      await setPayNow({ invoiceId: invoice._id, enabled });
+      toast.success(enabled ? `Fattura ${invoice.number}: il cliente vede «Paga ora».` : `Fattura ${invoice.number}: «Paga ora» tolto.`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+
+  async function match(paymentId: Id<"stripePayments">, invoiceId: string) {
+    if (invoiceId === "") return;
+    try {
+      await matchPayment({ paymentId, invoiceId: invoiceId as Id<"invoices"> });
+      toast.success("Incasso abbinato: la fattura risulta pagata.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
 
   async function applyStatus(invoice: Invoice, status: InvoiceStatus) {
     try {
@@ -258,6 +281,36 @@ export function InvoicesPanel({ clientId }: { clientId: Id<"clients"> }) {
           <Plus aria-hidden /> Nuova fattura
         </Button>
       </div>
+      {unmatched && unmatched.length > 0 ? (
+        <div role="status" className="space-y-3 rounded-lg border border-dashed border-primary/40 p-4 text-sm">
+          <p className="font-medium">Incassi arrivati da Stripe da abbinare a una fattura</p>
+          <ul className="space-y-2">
+            {unmatched.map((u) => {
+              const candidates = (invoices ?? []).filter((i) => (i.status === "sent" || i.status === "overdue" || i.status === "draft") && i.amountCents === u.amountCents);
+              return (
+                <li key={u.id} className="flex flex-wrap items-center justify-between gap-3">
+                  <span>
+                    {formatCents(u.amountCents)} · {formatDate(u.occurredAt)}
+                    {u.method ? ` · ${u.method}` : ""}
+                  </span>
+                  {candidates.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">Crea prima la fattura con lo stesso importo.</span>
+                  ) : (
+                    <NativeSelect aria-label="Abbina a una fattura" value="" onChange={(e) => void match(u.id, e.target.value)}>
+                      <option value="">Abbina a…</option>
+                      {candidates.map((i) => (
+                        <option key={i._id} value={i._id}>
+                          {i.number}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
       {suggestions && suggestions.length > 0 ? (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-4 text-sm">
           <p>
@@ -316,9 +369,16 @@ export function InvoicesPanel({ clientId }: { clientId: Id<"clients"> }) {
                   <TableCell className="text-right tabular-nums">{formatCents(invoice.amountCents)}</TableCell>
                   <TableCell>
                     <Badge variant={statusVariant(invoice.status)}>{invoiceStatusLabel[invoice.status]}</Badge>
+                    {invoice.stripeRef ? <div className="mt-1 text-xs text-muted-foreground">Incassata con Stripe</div> : null}
+                    {invoice.payNowEnabled && (invoice.status === "sent" || invoice.status === "overdue") ? <div className="mt-1 text-xs text-muted-foreground">«Paga ora» attivo</div> : null}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap justify-end gap-2">
+                      {invoice.status === "sent" || invoice.status === "overdue" ? (
+                        <Button size="sm" variant="outline" onClick={() => void togglePayNow(invoice)}>
+                          {invoice.payNowEnabled ? "Togli «Paga ora»" : "Attiva «Paga ora»"}
+                        </Button>
+                      ) : null}
                       {INVOICE_TRANSITIONS[invoice.status]
                         .filter((next) => ACTION_LABEL[next] !== undefined)
                         .map((next) => (

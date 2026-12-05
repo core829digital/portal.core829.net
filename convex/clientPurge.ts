@@ -59,8 +59,8 @@ export const step = internalMutation({
 
     // 3. Firme, approvazioni, scadenze, abbonamenti, fatture.
     const simple = async (
-      rows: Array<{ _id: Id<"signatureRequests"> | Id<"approvalRequests"> | Id<"deadlines"> | Id<"subscriptions"> | Id<"invoices"> | Id<"clientReports"> | Id<"clientPages"> }>,
-      table: "signatureRequests" | "approvalRequests" | "deadlines" | "subscriptions" | "invoices" | "clientReports" | "clientPages",
+      rows: Array<{ _id: Id<"signatureRequests"> | Id<"approvalRequests"> | Id<"deadlines"> | Id<"subscriptions"> | Id<"invoices"> | Id<"clientReports"> | Id<"clientPages"> | Id<"stripePayments"> }>,
+      table: "signatureRequests" | "approvalRequests" | "deadlines" | "subscriptions" | "invoices" | "clientReports" | "clientPages" | "stripePayments",
     ) => {
       for (const row of rows) await ctx.db.delete(table, row._id as never);
       left -= rows.length;
@@ -72,6 +72,7 @@ export const step = internalMutation({
     if (!budgetEnded()) await simple(await ctx.db.query("invoices").withIndex("by_clientId", (q) => q.eq("clientId", clientId)).take(left), "invoices");
     if (!budgetEnded()) await simple(await ctx.db.query("clientReports").withIndex("by_clientId_and_month", (q) => q.eq("clientId", clientId)).take(left), "clientReports");
     if (!budgetEnded()) await simple(await ctx.db.query("clientPages").withIndex("by_clientId", (q) => q.eq("clientId", clientId)).take(left), "clientPages");
+    if (!budgetEnded()) await simple(await ctx.db.query("stripePayments").withIndex("by_clientId", (q) => q.eq("clientId", clientId)).take(left), "stripePayments");
 
     // 4. Bozze documento (con i file).
     if (!budgetEnded()) {
@@ -131,6 +132,7 @@ export const step = internalMutation({
       (await ctx.db.query("documents").withIndex("by_clientId", (q) => q.eq("clientId", clientId)).first()) ||
       (await ctx.db.query("projects").withIndex("by_clientId", (q) => q.eq("clientId", clientId)).first()) ||
       (await ctx.db.query("invoices").withIndex("by_clientId", (q) => q.eq("clientId", clientId)).first()) ||
+      (await ctx.db.query("stripePayments").withIndex("by_clientId", (q) => q.eq("clientId", clientId)).first()) ||
       (await ctx.db.query("projectUpdates").withIndex("by_clientId_and_visibleToClient", (q) => q.eq("clientId", clientId)).first()) ||
       (await ctx.db.query("tickets").withIndex("by_clientId_and_lastMessageAt", (q) => q.eq("clientId", clientId)).first());
     if (remaining) {

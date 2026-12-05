@@ -9,6 +9,7 @@ import { notify } from "./lib/notify";
 import { closeLinkedDeadlines } from "./deadlines";
 import { formatDateIt, formatEuroIt } from "./lib/reminders";
 import { assertCents, assertTimestamp, cleanText, invalid } from "./lib/text";
+import { STRIPE_MIN_CENTS } from "./lib/stripePay";
 import { invoiceStatus } from "./lib/validators";
 
 const nullableString = v.optional(v.union(v.string(), v.null()));
@@ -176,6 +177,21 @@ export const setStatus = mutation({
       if (args.status === "sent") await notify(ctx, "invoice_sent", { clientId: invoice.clientId, data, dedupeSubject: invoice._id });
       if (args.status === "paid") await notify(ctx, "invoice_paid", { clientId: invoice.clientId, data });
     }
+    return null;
+  },
+});
+
+/** Abilita (o toglie) il pulsante «Paga ora» per il cliente su questo pagamento. Lo decide solo l'amministratore. */
+export const setPayNow = mutation({
+  args: { invoiceId: v.id("invoices"), enabled: v.boolean() },
+  handler: async (ctx, args): Promise<null> => {
+    const { actorId } = await requireAdmin(ctx);
+    const invoice = await ctx.db.get("invoices", args.invoiceId);
+    if (!invoice) return fail("NOT_FOUND", "Pagamento non trovato.");
+    if (isInvoiceFinal(invoice.status)) return fail("BAD_STATE", "Questo pagamento è già chiuso.");
+    if (args.enabled && invoice.amountCents < STRIPE_MIN_CENTS) return fail("BAD_STATE", "Sotto 0,50 € il pagamento online non è possibile.");
+    await ctx.db.patch("invoices", invoice._id, { payNowEnabled: args.enabled });
+    await audit(ctx, { actorType: "admin", actorId, clientId: invoice.clientId, action: args.enabled ? "invoice.paynow_enabled" : "invoice.paynow_disabled", resourceType: "invoice", resourceId: invoice._id });
     return null;
   },
 });

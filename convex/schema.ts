@@ -62,9 +62,12 @@ export default defineSchema({
     crmRef: v.optional(v.string()),
     /** Impostato all'avvio dell'eliminazione definitiva: il cliente non e' piu' modificabile e i dati vengono cancellati a lotti. */
     deletionStartedAt: v.optional(v.number()),
+    /** Id del cliente su Stripe (cus_...). Non e' un segreto: serve a collegare gli incassi al cliente giusto. */
+    stripeCustomerId: v.optional(v.string()),
   })
     .index("by_email", ["email"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_stripeCustomerId", ["stripeCustomerId"]),
 
   projects: defineTable({
     clientId: v.id("clients"),
@@ -131,6 +134,10 @@ export default defineSchema({
     /** Quando e' partito il promemoria «scade domani» delle 10:30: evita invii doppi. */
     eveReminderSentAt: v.optional(v.number()),
     crmRef: v.optional(v.string()),
+    /** Deciso SOLO dall'amministratore: se true il cliente vede il pulsante «Paga ora» su questo pagamento. Predefinito: no. */
+    payNowEnabled: v.optional(v.boolean()),
+    /** Pagamento ricevuto tramite Stripe (pi_... oppure in_...): serve a non registrarlo due volte e a ritrovarlo in caso di rimborso. */
+    stripeRef: v.optional(v.string()),
   })
     .index("by_clientId", ["clientId"])
     .index("by_clientId_and_status", ["clientId", "status"])
@@ -160,10 +167,38 @@ export default defineSchema({
     lastReminderForRenewalAt: v.optional(v.number()),
     /** Rinnovo (`nextRenewalAt`) per cui e' gia' partito il promemoria «scade domani» delle 10:30. */
     eveReminderForRenewalAt: v.optional(v.number()),
+    /** Abbonamento su Stripe (sub_...) quando l'addebito automatico e' attivo. Se manca, il cliente paga a mano (bonifico, ecc.). */
+    stripeSubscriptionId: v.optional(v.string()),
   })
     .index("by_clientId", ["clientId"])
     .index("by_clientId_and_status", ["clientId", "status"])
-    .index("by_status_and_nextRenewalAt", ["status", "nextRenewalAt"]),
+    .index("by_status_and_nextRenewalAt", ["status", "nextRenewalAt"])
+    .index("by_stripeSubscriptionId", ["stripeSubscriptionId"]),
+
+  /**
+   * Registro degli incassi e dei tentativi falliti ricevuti da Stripe. Serve alla riconciliazione con la contabilita':
+   * ogni riga dice quanto, quando, da chi e a quale pagamento del portale e' stata abbinata (se e' stata abbinata).
+   * Gli importi sono in centesimi. Nessun dato di carta o di conto: Stripe non li invia e non li salviamo.
+   */
+  stripePayments: defineTable({
+    clientId: v.optional(v.id("clients")),
+    subscriptionId: v.optional(v.id("subscriptions")),
+    /** Pagamento del portale a cui l'incasso e' stato abbinato. Se manca: da abbinare a mano. */
+    invoiceId: v.optional(v.id("invoices")),
+    /** Identificativo univoco dell'incasso su Stripe (pi_... oppure, se manca, in_...): impedisce di registrarlo due volte. */
+    stripeRef: v.string(),
+    stripeInvoiceId: v.optional(v.string()),
+    amountCents: v.number(),
+    kind: v.union(v.literal("succeeded"), v.literal("failed")),
+    /** Metodo usato: card, sepa_debit... (solo il tipo, mai i numeri). */
+    method: v.optional(v.string()),
+    /** Motivo del rifiuto, solo per i tentativi falliti. */
+    failureReason: v.optional(v.string()),
+    occurredAt: v.number(),
+  })
+    .index("by_stripeRef_and_kind", ["stripeRef", "kind"])
+    .index("by_clientId", ["clientId"])
+    .index("by_invoiceId", ["invoiceId"]),
 
   /** Pagina personalizzata del cliente: elenco ordinato di widget. Se manca, vale quella predefinita. */
   clientPages: defineTable({
