@@ -275,7 +275,7 @@ export const payNowContext = internalQuery({
   handler: async (ctx, args) => {
     const invoice = await ctx.db.get("invoices", args.invoiceId);
     if (!invoice || invoice.clientId !== args.clientId || !invoice.visibleToClient) return null;
-    if (!payNowAllowed(invoice, invoice.subscriptionId ? await ctx.db.get("subscriptions", invoice.subscriptionId) : null)) return null;
+    if (!payNowAllowed(invoice)) return null;
     const client = await ctx.db.get("clients", args.clientId);
     if (!client) return null;
     return {

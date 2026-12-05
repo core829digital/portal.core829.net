@@ -235,7 +235,7 @@ describe("addebito automatico degli abbonamenti", () => {
 });
 
 describe("regole del pulsante «Paga ora»", () => {
-  it("compare solo se l'amministratore lo abilita, il pagamento e' aperto e non c'e' addebito automatico attivo", async () => {
+  it("compare solo se l'amministratore lo abilita e il pagamento e' aperto (anche con addebito automatico attivo)", async () => {
     const h = await setup();
     const { token } = await h.admin.mutation(api.accessLinks.create, { clientId: h.clientA, ttlDays: 7 });
     const view = async () => (await h.t.query(api.portal.overview, { token })).billing.invoices;
@@ -247,10 +247,10 @@ describe("regole del pulsante «Paga ora»", () => {
     expect((await view()).find((i) => i.id === plain)?.payNow).toBe(false);
 
     const subId = await h.sub(h.clientA); // addebito automatico attivo
-    const covered = await h.invoice(h.clientA, "F-2", 10700, { subscriptionId: subId, payNow: true });
-    expect((await view()).find((i) => i.id === covered)?.payNow).toBe(false);
-    await h.t.run((ctx) => ctx.db.patch("subscriptions", subId, { stripeSubscriptionId: undefined }));
-    expect((await view()).find((i) => i.id === covered)?.payNow).toBe(true);
+    const covered = await h.invoice(h.clientA, "F-2", 10700, { subscriptionId: subId });
+    expect((await view()).find((i) => i.id === covered)?.payNow).toBe(false); // serve comunque l'ok dell'amministratore
+    await h.admin.mutation(api.invoices.setPayNow, { invoiceId: covered, enabled: true });
+    expect((await view()).find((i) => i.id === covered)?.payNow).toBe(true); // con l'ok vale anche con l'addebito automatico
 
     await h.admin.mutation(api.invoices.setStatus, { invoiceId: covered, status: "paid" });
     expect((await view()).find((i) => i.id === covered)?.payNow).toBe(false);

@@ -130,7 +130,7 @@ export async function buildOverview(ctx: QueryCtx, clientId: Id<"clients">) {
         hasPdf: pdfReady.has(i._id),
         subscriptionName: i.subscriptionId ? (subscriptions.find((s) => s._id === i.subscriptionId)?.name ?? null) : null,
         /** Mostra «Paga ora»: solo se l'amministratore lo ha abilitato (vedi lib/stripePay.ts). */
-        payNow: payNowAllowed(i, i.subscriptionId ? (subscriptions.find((s) => s._id === i.subscriptionId) ?? null) : null),
+        payNow: payNowAllowed(i),
       })),
     },
   };
