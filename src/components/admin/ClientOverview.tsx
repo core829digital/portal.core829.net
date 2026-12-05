@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Link2, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "@/lib/toast";
@@ -106,9 +106,14 @@ export function ClientOverview({ client }: { client: Doc<"clients"> }) {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
         <CardTitle>Dati del cliente</CardTitle>
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-          <Pencil aria-hidden /> Modifica
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => router.push(`/admin/clients/${client._id}/links`)}>
+            <Link2 aria-hidden /> Link del cliente
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+            <Pencil aria-hidden /> Modifica
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         <dl className="grid gap-3">
