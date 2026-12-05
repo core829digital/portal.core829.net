@@ -29,6 +29,8 @@ const app = defineApp({
     NOTIFY_ADMIN_EMAILS: v.optional(v.string()),
     /** Indirizzi (separati da virgola) che ricevono in copia nascosta OGNI email inviata ai clienti. */
     NOTIFY_COPY_EMAILS: v.optional(v.string()),
+    /** Chiave (frase lunga e casuale, almeno 16 caratteri) con cui si cifrano i link dei clienti per poterli rivedere nell'admin. */
+    LINK_VAULT_KEY: v.optional(v.string()),
     /** Facoltativa: indirizzi IP (o intervalli CIDR) da cui accettare i webhook, separati da virgola. Vedi docs/SECURITY.md. */
     WEBHOOK_IP_ALLOWLIST: v.optional(v.string()),
     /** Facoltativa: indirizzo del CRM (https://<deployment-crm>.convex.site/integrations/site/leads) a cui inoltrare ogni richiesta dei siti come lead. */

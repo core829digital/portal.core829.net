@@ -224,6 +224,8 @@ export default defineSchema({
     revokedAt: v.optional(v.number()),
     lastUsedAt: v.optional(v.number()),
     useCount: v.number(),
+    /** Token cifrato (AES-GCM, chiave LINK_VAULT_KEY solo nell'ambiente): permette all'amministratore di rivedere il link. Assente per i link vecchi o senza chiave. */
+    tokenCipher: v.optional(v.string()),
   })
     .index("by_tokenHash", ["tokenHash"])
     .index("by_clientId", ["clientId"])

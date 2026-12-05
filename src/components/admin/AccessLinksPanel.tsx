@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { Check, Copy, Link2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "@/lib/toast";
@@ -36,6 +36,9 @@ export function AccessLinksPanel({ clientId, appUrl }: { clientId: Id<"clients">
   const links = useQuery(api.accessLinks.listByClient, { clientId });
   const createLink = useMutation(api.accessLinks.create);
   const revokeLink = useMutation(api.accessLinks.revoke);
+  const revealLink = useAction(api.accessLinks.reveal);
+  const [shown, setShown] = useState<{ url: string; label: string | null; expiresAt: number } | null>(null);
+  const [revealing, setRevealing] = useState<string | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -68,6 +71,19 @@ export function AccessLinksPanel({ clientId, appUrl }: { clientId: Id<"clients">
       setCopied(true);
     } catch {
       toast.error("Non sono riuscito a copiare: selezionalo e copialo a mano.");
+    }
+  }
+
+  async function reveal(link: { linkId: Id<"accessLinks">; label: string | null; expiresAt: number }) {
+    setRevealing(link.linkId);
+    try {
+      const { token } = await revealLink({ linkId: link.linkId });
+      setCopied(false);
+      setShown({ url: buildPortalLink(appUrl, token), label: link.label, expiresAt: link.expiresAt });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setRevealing(null);
     }
   }
 
@@ -134,11 +150,18 @@ export function AccessLinksPanel({ clientId, appUrl }: { clientId: Id<"clients">
                   <TableCell>{formatDateTime(link.lastUsedAt)}</TableCell>
                   <TableCell className="text-right">{link.useCount}</TableCell>
                   <TableCell className="text-right">
-                    {link.active ? (
-                      <Button variant="outline" size="sm" onClick={() => setToRevoke(link.linkId)}>
-                        Revoca
-                      </Button>
-                    ) : null}
+                    <div className="flex justify-end gap-2">
+                      {link.canReveal ? (
+                        <Button variant="outline" size="sm" disabled={revealing === link.linkId} onClick={() => void reveal(link)}>
+                          {revealing === link.linkId ? "Apro…" : "Mostra link"}
+                        </Button>
+                      ) : null}
+                      {link.active ? (
+                        <Button variant="outline" size="sm" onClick={() => setToRevoke(link.linkId)}>
+                          Revoca
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -181,8 +204,7 @@ export function AccessLinksPanel({ clientId, appUrl }: { clientId: Id<"clients">
           <DialogHeader>
             <DialogTitle>Link creato</DialogTitle>
             <DialogDescription>
-              Copialo adesso: per sicurezza non potrai rivederlo. Scade il {created ? formatDate(created.expiresAt) : ""}. Se lo perdi, ne crei
-              uno nuovo e revochi questo.
+              Scade il {created ? formatDate(created.expiresAt) : ""}. Lo ritrovi sempre in questa pagina con «Mostra link» (se è attiva la chiave di sicurezza); altrimenti copialo adesso.
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
@@ -194,6 +216,31 @@ export function AccessLinksPanel({ clientId, appUrl }: { clientId: Id<"clients">
           <DialogFooter>
             <Button type="button" onClick={() => setCreated(null)}>
               Ho copiato il link
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={shown !== null} onOpenChange={(open) => !open && setShown(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Link del cliente{shown?.label ? ` · ${shown.label}` : ""}</DialogTitle>
+            <DialogDescription>
+              Chiunque abbia questo link vede lo spazio del cliente: mandalo solo a lui. Scade il {shown ? formatDate(shown.expiresAt) : ""}. Ogni visualizzazione viene registrata.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-2">
+            <Input readOnly value={shown?.url ?? ""} aria-label="Link del cliente" onFocus={(e) => e.currentTarget.select()} />
+            <Button type="button" onClick={() => shown && void copy(shown.url)}>
+              {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? "Copiato" : "Copia"}
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => shown && window.open(shown.url, "_blank", "noopener,noreferrer")}>
+              Apri come cliente
+            </Button>
+            <Button type="button" onClick={() => setShown(null)}>
+              Chiudi
             </Button>
           </DialogFooter>
         </DialogContent>

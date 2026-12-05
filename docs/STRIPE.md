@@ -55,3 +55,12 @@ npx convex env set --prod NOTIFY_COPY_EMAILS contact.core829@gmail.com
 ```
 
 Nel Centro notifiche resta comunque lo storico di tutto ciò che è stato inviato a ogni cliente.
+
+### Rivedere i link dei clienti (admin)
+Nella pagina del cliente → «Link di accesso», il pulsante **Mostra link** riapre il link in qualsiasi momento (copia e «Apri come cliente»). Per sicurezza il token è salvato **cifrato** con una chiave che sta solo nelle variabili di Convex, e ogni visualizzazione viene registrata. Attivazione, una volta sola:
+
+```bash
+npx convex env set --prod LINK_VAULT_KEY <frase lunga e casuale, almeno 16 caratteri>
+```
+
+I link creati prima dell'attivazione non si possono rivedere (se ne crea uno nuovo e si revoca il vecchio).
