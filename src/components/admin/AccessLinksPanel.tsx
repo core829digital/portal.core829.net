@@ -140,6 +140,9 @@ export function AccessLinksPanel({ clientId, appUrl }: { clientId: Id<"clients">
                   <TableCell>
                     <div className="font-medium">{link.label ?? "Senza nome"}</div>
                     <div className="font-mono text-xs text-muted-foreground">{link.prefix}…</div>
+                    {link.active && !link.canReveal ? (
+                      <div className="mt-1 text-xs text-muted-foreground">Non si può rivedere (creato prima dell&apos;attivazione). Creane uno nuovo.</div>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     <Badge variant={link.active ? "default" : "secondary"}>
