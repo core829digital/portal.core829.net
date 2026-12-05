@@ -30,7 +30,7 @@ Le email partono da `clients@core829.net`, con «Rispondi» verso `hello@core829
 L'email **avvisa**, ma i costi aggiuntivi si possono addebitare solo se sono **previsti nel contratto** (es. Master Services Agreement) e il cliente li ha accettati. Verifica che il contratto contenga questa clausola (e un importo o un criterio di calcolo) prima di applicarli. Nell'email non è indicato nessun importo: se vuoi indicarlo, si modifica `PAYMENT_NOTICE`. Non è consulenza legale.
 
 ## È l'unico promemoria ai clienti
-Il promemoria delle 10:30 del giorno prima è **l'unico** che i clienti ricevono in anticipo. Sono stati tolti l'avviso «3 giorni prima» e il promemoria dei rinnovi con «giorni di anticipo» (campo non più usato).
+I clienti ricevono **due** avvisi automatici: uno **10 giorni prima** della scadenza o dell'addebito (tipo «Avviso di pagamento con anticipo», attivo di default) e uno alle 10:30 **del giorno prima**. Per i clienti con addebito automatico il testo dice «Non devi fare nulla». Ciascuno si può spegnere dal Centro notifiche. Sono stati tolti l'avviso «3 giorni prima» e il promemoria dei rinnovi con «giorni di anticipo» (campo non più usato).
 - Nelle email al cliente di questo flusso **non compare mai la parola «fattura»** (c'è un test che lo verifica): gli elementi sono «Pagamento n. …» e «Rinnovo abbonamento …».
 - Resta un promemoria **interno** (solo per noi) per le scadenze manuali dello scadenziario, 7 giorni prima.
 - Le email-evento «emessa / pagata / scaduta» restano e si possono spegnere dal Centro notifiche.

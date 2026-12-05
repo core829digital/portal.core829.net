@@ -56,7 +56,10 @@ export const receiveMessage = internalMutation({
         data: { name: saved.name, email: saved.email, company: saved.company ?? "", service: saved.service ?? "", budget: saved.budget ?? "", message: saved.message },
         ctaPath: "/admin/site",
         dedupeSubject: id,
+        replyTo: saved.email,
       });
+      // Anche nel CRM b2b.core829.net come lead (se configurato).
+      await ctx.scheduler.runAfter(0, internal.crmSync.forwardMessage, { messageId: id });
     }
     return { status: "created" };
   },

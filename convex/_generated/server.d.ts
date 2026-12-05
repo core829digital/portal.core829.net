@@ -41,6 +41,12 @@ type Env = {
   readonly SITE_BRIDGE_SECRET?: string;
   readonly CLIENTS_EMAIL_FROM?: string;
   readonly NOTIFY_ADMIN_EMAILS?: string;
+  readonly CRM_LEADS_URL?: string;
+  readonly CRM_LEADS_SECRET?: string;
+  readonly TELEGRAM_BOT_TOKEN?: string;
+  readonly TELEGRAM_CHAT_ID?: string;
+  readonly STRIPE_SECRET_KEY?: string;
+  readonly STRIPE_WEBHOOK_SECRET?: string;
 };
 
 /**

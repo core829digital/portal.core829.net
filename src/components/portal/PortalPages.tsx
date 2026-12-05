@@ -197,11 +197,11 @@ export function ProjectsPage() {
 }
 
 export function BillingPage() {
-  const { data } = usePortal();
+  const { data, token } = usePortal();
   if (!enabledPages(data).billing) return <NotAvailable title="Fatture" />;
   return (
     <PageFrame kicker="Pagamenti" title="Fatture" description="Importi, scadenze e pagamenti ricevuti.">
-      <BillingWidget data={data} />
+      <BillingWidget data={data} token={token} />
     </PageFrame>
   );
 }

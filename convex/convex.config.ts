@@ -29,6 +29,18 @@ const app = defineApp({
     NOTIFY_ADMIN_EMAILS: v.optional(v.string()),
     /** Facoltativa: indirizzi IP (o intervalli CIDR) da cui accettare i webhook, separati da virgola. Vedi docs/SECURITY.md. */
     WEBHOOK_IP_ALLOWLIST: v.optional(v.string()),
+    /** Facoltativa: indirizzo del CRM (https://<deployment-crm>.convex.site/integrations/site/leads) a cui inoltrare ogni richiesta dei siti come lead. */
+    CRM_LEADS_URL: v.optional(v.string()),
+    /** Segreto di firma (whsec_...) condiviso con il CRM (SITE_LEADS_SECRET là). SEGRETO. Senza, l'inoltro al CRM non parte. */
+    CRM_LEADS_SECRET: v.optional(v.string()),
+    /** Facoltativa: token del bot Telegram (da @BotFather) per le notifiche sul telefono. SEGRETO. */
+    TELEGRAM_BOT_TOKEN: v.optional(v.string()),
+    /** Facoltativa: chat (o gruppo) Telegram che riceve le notifiche dell'amministrazione. */
+    TELEGRAM_CHAT_ID: v.optional(v.string()),
+    /** Chiave segreta di Stripe (sk_test_... in prova, sk_live_... in produzione). SEGRETA: mai nel codice. Senza, i pagamenti online sono spenti. */
+    STRIPE_SECRET_KEY: v.optional(v.string()),
+    /** Segreto di firma dei webhook di Stripe (whsec_...). SEGRETO. Senza, l'endpoint /webhooks/stripe rifiuta tutto. */
+    STRIPE_WEBHOOK_SECRET: v.optional(v.string()),
   },
 });
 

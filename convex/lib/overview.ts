@@ -1,5 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { payNowAllowed } from "./stripePay";
 import { defaultLayout, type Widget } from "./widgets";
 
 const VISIBLE_INVOICE_STATUSES = new Set(["sent", "overdue", "paid"]);
@@ -107,11 +108,15 @@ export async function buildOverview(ctx: QueryCtx, clientId: Id<"clients">) {
         interval: s.interval,
         status: s.status,
         nextRenewalAt: s.nextRenewalAt ?? null,
+        /** Addebito automatico attivo (il cliente non deve fare nulla). */
+        autopay: s.stripeSubscriptionId !== undefined,
       })),
     billing: {
       currency: "EUR" as const,
       outstandingCents,
       overdueCents,
+      /** Il cliente ha un metodo di pagamento su Stripe che puo' gestire da solo. */
+      canManagePayment: client.stripeCustomerId !== undefined,
       invoices: invoices.map((i) => ({
         id: i._id,
         number: i.number,
@@ -124,6 +129,8 @@ export async function buildOverview(ctx: QueryCtx, clientId: Id<"clients">) {
         // Il servizio a cui si riferisce il pagamento (lo stesso nome dell'abbonamento, cosi' il cliente li riconosce).
         hasPdf: pdfReady.has(i._id),
         subscriptionName: i.subscriptionId ? (subscriptions.find((s) => s._id === i.subscriptionId)?.name ?? null) : null,
+        /** Mostra «Paga ora»: solo se l'amministratore lo ha abilitato (vedi lib/stripePay.ts). */
+        payNow: payNowAllowed(i),
       })),
     },
   };

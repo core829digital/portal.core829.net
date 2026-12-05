@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
  */
 const sources = import.meta.glob("./*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-const CHECK = /requireAdmin|requireTeam|lookupAdmin|resolveLink|requireUnlock|requireFreshUnlock|assertAdmin|admin\(ctx\)|runQuery\(internal\.reports\.exportData|getAuthUserId/;
+const CHECK = /requireAdmin|requireTeam|lookupAdmin|resolveLink|requireUnlock|requireFreshUnlock|assertAdmin|admin\(ctx\)|runQuery\(internal\.reports\.exportData|runQuery\(internal\.stripe\.clientForToken|runQuery\(internal\.stripe\.clientForUnlockedToken|getAuthUserId/;
+// (stripe.clientForToken / clientForUnlockedToken sono interne e chiamano resolveLink / requireUnlock: stesso controllo, in una query interna perche' le azioni non leggono il database)
 
 /** Funzioni pubbliche volutamente aperte: ricevono solo dati non sensibili o si proteggono da sole. */
 const PUBLIC_ON_PURPOSE = new Set<string>([

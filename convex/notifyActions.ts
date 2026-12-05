@@ -38,7 +38,7 @@ export const deliver = internalAction({
         text,
         html,
         attachments,
-        ...(n.audience === "client" ? { replyTo: OFFICIAL_EMAIL, bcc: OFFICIAL_EMAIL } : {}),
+        ...(n.audience === "client" ? { replyTo: OFFICIAL_EMAIL, bcc: OFFICIAL_EMAIL } : n.replyTo ? { replyTo: n.replyTo } : {}),
       });
       await ctx.runMutation(internal.notifications.result, { notificationId: args.notificationId, ok: true });
     } catch {

@@ -140,6 +140,19 @@ export const NOTIFY_KINDS = {
       body: `Buongiorno ${d.name},\n\n${d.intro}\n\n${d.lines}\n\n${PAYMENT_NOTICE}\n\nSe hai già provveduto, ignora questo messaggio. Per qualsiasi dubbio scrivici: siamo a disposizione.`,
     }),
   },
+  payment_reminder_advance: {
+    audience: "client",
+    label: "Avviso di pagamento con anticipo (10 giorni)",
+    description: "Alle 10:30 (ora italiana) avvisa il cliente delle scadenze nei prossimi 10 giorni, con un'unica email, una sola volta per scadenza. Per chi ha l'addebito automatico spiega che non deve fare nulla. Interruttore = invio automatico.",
+    defaultEnabled: true,
+    dedupeMs: 20 * HOUR,
+    render: (d) => ({
+      subject: `Prossima scadenza di pagamento: ${d.when}`,
+      heading: "Prossima scadenza di pagamento",
+      body: `Buongiorno ${d.name},\n\n${d.intro}\n\n${d.lines}\n\n${d.notice}\n\nPer qualsiasi dubbio scrivici: siamo a disposizione.`,
+      ctaLabel: "Apri il tuo spazio",
+    }),
+  },
   approval_requested: {
     audience: "client",
     label: "Documento da approvare",
@@ -210,6 +223,45 @@ export const NOTIFY_KINDS = {
       ctaLabel: "Apri lo scadenziario",
     }),
   },
+  stripe_payment_review: {
+    audience: "admin",
+    label: "Incasso Stripe da abbinare",
+    description: "Quando arriva un incasso da Stripe che non corrisponde a nessun pagamento aperto: va abbinato a mano.",
+    defaultEnabled: true,
+    render: (d) => ({
+      subject: `Incasso Stripe da abbinare: ${d.client} (${d.amount})`,
+      heading: "Incasso da abbinare",
+      body: `Stripe ha incassato ${d.amount} da ${d.client}${d.service ? ` (${d.service})` : ""}, ma nel portale non c'è un pagamento aperto con questo importo.\n\nCrea il pagamento (con il numero della fattura emessa dalla commercialista) e abbinalo all'incasso.`,
+      ctaLabel: "Apri il cliente",
+    }),
+  },
+  stripe_payment_failed: {
+    audience: "admin",
+    label: "Addebito automatico non riuscito",
+    description: "Quando Stripe non riesce ad addebitare il cliente (carta rifiutata, conto senza fondi, ecc.).",
+    defaultEnabled: true,
+    render: (d) => ({
+      subject: `Addebito non riuscito: ${d.client} (${d.amount})`,
+      heading: "Addebito automatico non riuscito",
+      body: `L'addebito di ${d.amount} a ${d.client}${d.service ? ` (${d.service})` : ""} non è andato a buon fine${d.reason ? `: ${d.reason}` : ""}.\n\nStripe ritenterà in automatico secondo le regole impostate. Se serve, contatta il cliente.`,
+      ctaLabel: "Apri il cliente",
+    }),
+  },
+  stripe_subscription_cancel: {
+    audience: "admin",
+    label: "Il cliente annulla l'abbonamento",
+    description: "Quando un cliente annulla (o ha già concluso) l'abbonamento dal portale di Stripe: serve a disdire il servizio per quel cliente.",
+    defaultEnabled: true,
+    render: (d) => ({
+      subject: d.state === "ended" ? `Abbonamento terminato: ${d.client}${d.service ? ` (${d.service})` : ""}` : `Annullamento abbonamento: ${d.client}${d.service ? ` (${d.service})` : ""}`,
+      heading: d.state === "ended" ? "Abbonamento terminato" : "Il cliente ha annullato l'abbonamento",
+      body:
+        d.state === "ended"
+          ? `L'abbonamento${d.service ? ` «${d.service}»` : ""} di ${d.client} è terminato su Stripe: non ci saranno altri addebiti.\n\nDisdici il servizio per questo cliente e, se serve, annulla l'abbonamento nel portale.`
+          : `${d.client} ha annullato l'abbonamento${d.service ? ` «${d.service}»` : ""} dal portale di Stripe.${d.endDate ? `\n\nIl servizio resta valido fino al ${d.endDate}: dopo quella data non ci saranno altri addebiti.` : ""}\n\nOrganizza la disdetta del servizio per questo cliente e, a fine periodo, annulla l'abbonamento nel portale.`,
+      ctaLabel: "Apri il cliente",
+    }),
+  },
   ticket_new: {
     audience: "admin",
     label: "Nuovo ticket di assistenza",
@@ -241,7 +293,7 @@ export const NOTIFY_KINDS = {
     description: "Quando arriva un messaggio dal modulo contatti di core829.net.",
     defaultEnabled: true,
     render: (d) => ({
-      subject: `Nuova richiesta dal sito: ${d.name}`,
+      subject: `Nuova richiesta${d.service ? ` · ${d.service}` : " dal sito"}: ${d.name}`,
       heading: "Nuova richiesta dal sito",
       body: `${d.name}${d.company ? ` (${d.company})` : ""} — ${d.email}${d.service ? `\nServizio: ${d.service}` : ""}${d.budget ? `\nBudget: ${d.budget}` : ""}\n\n${d.message}`,
       ctaLabel: "Apri le richieste",

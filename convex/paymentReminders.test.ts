@@ -63,6 +63,8 @@ const track = async (start = "2026-11-10T06:00:00Z") => {
   vi.setSystemTime(new Date(start));
   const h = await setup();
   created.push(h.t);
+  // I test di questo file riguardano il promemoria del giorno prima: l'avviso a 10 giorni ha i suoi test in paymentReminderAdvance.test.ts.
+  await h.admin.mutation(api.notifications.setEnabled, { kind: "payment_reminder_advance", enabled: false });
   return h;
 };
 
