@@ -140,6 +140,19 @@ export const NOTIFY_KINDS = {
       body: `Buongiorno ${d.name},\n\n${d.intro}\n\n${d.lines}\n\n${PAYMENT_NOTICE}\n\nSe hai già provveduto, ignora questo messaggio. Per qualsiasi dubbio scrivici: siamo a disposizione.`,
     }),
   },
+  payment_reminder_advance: {
+    audience: "client",
+    label: "Avviso di pagamento con anticipo (10 giorni)",
+    description: "Alle 10:30 (ora italiana) avvisa il cliente delle scadenze nei prossimi 10 giorni, con un'unica email, una sola volta per scadenza. Per chi ha l'addebito automatico spiega che non deve fare nulla. Interruttore = invio automatico.",
+    defaultEnabled: true,
+    dedupeMs: 20 * HOUR,
+    render: (d) => ({
+      subject: `Prossima scadenza di pagamento: ${d.when}`,
+      heading: "Prossima scadenza di pagamento",
+      body: `Buongiorno ${d.name},\n\n${d.intro}\n\n${d.lines}\n\n${d.notice}\n\nPer qualsiasi dubbio scrivici: siamo a disposizione.`,
+      ctaLabel: "Apri il tuo spazio",
+    }),
+  },
   approval_requested: {
     audience: "client",
     label: "Documento da approvare",

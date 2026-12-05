@@ -125,13 +125,27 @@ export function ProjectsWidget({ data }: { data: PortalData }) {
 }
 
 /** Stato economico in un colpo d'occhio: importo ancora da pagare (che scorre fino al valore) e ripartizione delle fatture. */
-function BillingSummary({ invoices, outstandingCents }: { invoices: PortalData["billing"]["invoices"]; outstandingCents: number }) {
+type NextCharge = { name: string; amountCents: number; at: number; autopay: boolean };
+
+/** Il prossimo addebito/rinnovo tra gli abbonamenti attivi: serve a non dire «non c'e' nulla» quando una scadenza e' in arrivo. */
+function nextCharge(data: PortalData): NextCharge | null {
+  const upcoming = data.subscriptions.filter((s) => s.status === "active" && s.nextRenewalAt !== null).sort((a, b) => (a.nextRenewalAt ?? 0) - (b.nextRenewalAt ?? 0))[0];
+  return upcoming ? { name: upcoming.name, amountCents: upcoming.amountCents, at: upcoming.nextRenewalAt ?? 0, autopay: upcoming.autopay } : null;
+}
+
+function nextChargeText(n: NextCharge): string {
+  return n.autopay
+    ? `Prossimo addebito automatico: ${formatCents(n.amountCents)} il ${formatDate(n.at)} (${n.name}). Non devi fare nulla.`
+    : `Prossimo rinnovo: ${formatCents(n.amountCents)} il ${formatDate(n.at)} (${n.name}).`;
+}
+
+function BillingSummary({ invoices, outstandingCents, next }: { invoices: PortalData["billing"]["invoices"]; outstandingCents: number; next: NextCharge | null }) {
   const sum = (status: string) => invoices.filter((i) => i.status === status).reduce((t, i) => t + i.amountCents, 0);
   const paid = sum("paid");
   const open = sum("sent");
   const overdue = sum("overdue");
   return (
-    <Panel title="Il tuo stato economico" description={outstandingCents === 0 ? "Non c'è nulla da pagare. Grazie!" : "Importo ancora da pagare e ripartizione delle fatture."}>
+    <Panel title="Il tuo stato economico" description={outstandingCents === 0 ? (next ? `Nessun pagamento in sospeso. ${nextChargeText(next)}` : "Non c'è nulla da pagare. Grazie!") : "Importo ancora da pagare e ripartizione delle fatture."}>
       <div className="grid items-center gap-5 sm:grid-cols-[auto_1fr] sm:gap-8">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Da pagare</p>
@@ -227,13 +241,14 @@ function ManagePayment({ token }: { token: string | undefined }) {
 
 export function BillingWidget({ data, token }: { data: PortalData; token?: string }) {
   const { outstandingCents, invoices, canManagePayment } = data.billing;
+  const next = nextCharge(data);
   return (
     <Section id="billing-heading" title="Fatture e pagamenti">
       {invoices.length === 0 ? (
-        <Empty>Non ci sono ancora fatture.</Empty>
+        <Empty>{next ? nextChargeText(next) : "Non ci sono ancora fatture."}</Empty>
       ) : (
         <>
-          <BillingSummary invoices={invoices} outstandingCents={outstandingCents} />
+          <BillingSummary invoices={invoices} outstandingCents={outstandingCents} next={next} />
           <ul className="stagger divide-y rounded-2xl bg-card ring-1 ring-foreground/10">
             {invoices.map((invoice) => (
               <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 p-4">
