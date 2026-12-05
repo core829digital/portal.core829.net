@@ -364,6 +364,19 @@ describe("azioni verso Stripe (con Stripe simulato)", () => {
     expect(sent).toContain("subscription_data[proration_behavior]=none");
   });
 
+  it("con piu' indirizzi in SITE_URL, Stripe riporta il cliente al primo (quello ufficiale)", async () => {
+    const h = await setup();
+    process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
+    process.env.SITE_URL = "https://portal.core829.net, https://portal-core829-net.vercel.app";
+    const { token } = await h.admin.mutation(api.accessLinks.create, { clientId: h.clientA, ttlDays: 7 });
+    const inv = await h.invoice(h.clientA, "F-1", 5000, { payNow: true });
+    const fn = mockStripe((url) => (url.endsWith("/customers") ? { id: "cus_NEW" } : { url: "https://checkout.stripe.com/c/pay/cs_test_3" }));
+    await h.t.action(api.stripeActions.createPayNowSession, { token, invoiceId: inv });
+    const sent = decodeURIComponent(String(fn.mock.calls.find((c) => String(c[0]).endsWith("/checkout/sessions"))?.[1].body));
+    expect(sent).toContain("success_url=https://portal.core829.net/c?pagamento=ok");
+    expect(sent).not.toContain("vercel.app");
+  });
+
   it("il portale di Stripe richiede il codice di sblocco e un cliente gia' presente su Stripe", async () => {
     const h = await setup();
     process.env.STRIPE_SECRET_KEY = "sk_test_dummy";

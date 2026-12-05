@@ -22,7 +22,8 @@ function secretKey(): string {
 
 /** Indirizzo pubblico del portale, senza barra finale. Serve a dire a Stripe dove riportare il cliente. */
 function siteBase(): string {
-  const base = (env.SITE_URL ?? "").replace(/\/+$/, "");
+  // SITE_URL puo' contenere piu' indirizzi separati da virgola: il primo e' quello ufficiale (stessa regola del resto del portale).
+  const base = (env.SITE_URL ?? "").split(",")[0].trim().replace(/\/+$/, "");
   if (!/^https?:\/\//.test(base)) return fail("BAD_STATE", NOT_CONFIGURED);
   return base;
 }
