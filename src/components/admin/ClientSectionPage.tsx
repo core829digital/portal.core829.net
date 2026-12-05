@@ -52,7 +52,12 @@ export function ClientSectionPage({ clientId, section, appUrl }: { clientId: Id<
     <>
       <PageHeader kicker={SECTION_TITLE[section]} title={client.displayName} description={`Stato: ${clientStatusLabel[client.status]} · ${client.email}`} />
       <div className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10 shadow-(--shadow-soft) sm:p-6">
-        {section === "overview" ? <ClientOverview client={client} /> : null}
+        {section === "overview" ? (
+          <div className="space-y-8">
+            <ClientOverview client={client} />
+            <AccessLinksPanel clientId={clientId} appUrl={appUrl} />
+          </div>
+        ) : null}
         {section === "projects" ? <ProjectsPanel clientId={clientId} /> : null}
         {section === "invoices" ? <InvoicesPanel clientId={clientId} /> : null}
         {section === "subscriptions" ? <SubscriptionsPanel clientId={clientId} /> : null}
