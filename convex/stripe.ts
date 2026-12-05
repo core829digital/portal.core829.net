@@ -252,7 +252,29 @@ export const onPaymentFailed = internalMutation({
   },
 });
 
-/** L'abbonamento su Stripe e' terminato: si scollega dal portale (NON si annulla l'abbonamento del portale: decide l'amministratore). */
+/**
+ * Il cliente ha chiesto l'annullamento dal portale di Stripe: l'amministratore riceve un'email, cosi' sa quando disdire il servizio.
+ * NON si annulla nulla nel portale: decide l'amministratore.
+ */
+export const onCancellationRequested = internalMutation({
+  args: { eventId: v.string(), stripeSubscriptionId: v.string(), cancelAt: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    if (!(await claimEvent(ctx, args.eventId, "customer.subscription.updated"))) return { duplicate: true as const };
+    const sub = await ctx.db.query("subscriptions").withIndex("by_stripeSubscriptionId", (q) => q.eq("stripeSubscriptionId", args.stripeSubscriptionId)).first();
+    if (!sub) return { duplicate: false as const, ignored: true as const };
+    const client = await ctx.db.get("clients", sub.clientId);
+    await audit(ctx, { actorType: "client", clientId: sub.clientId, action: "subscription.cancellation_requested", resourceType: "subscription", resourceId: sub._id, metadata: { endsAt: args.cancelAt ?? null } });
+    await notify(ctx, "stripe_subscription_cancel", {
+      clientId: sub.clientId,
+      data: { state: "requested", client: client?.displayName ?? "Cliente", service: sub.name, endDate: args.cancelAt ? formatDateIt(args.cancelAt) : "" },
+      ctaPath: `/admin/clients/${sub.clientId}`,
+      dedupeSubject: args.eventId,
+    });
+    return { duplicate: false as const };
+  },
+});
+
+/** L'abbonamento su Stripe e' terminato: si scollega dal portale (NON si annulla l'abbonamento del portale: decide l'amministratore) e si avvisa l'amministratore. */
 export const onSubscriptionDeleted = internalMutation({
   args: { eventId: v.string(), stripeSubscriptionId: v.string() },
   handler: async (ctx, args) => {
@@ -261,6 +283,13 @@ export const onSubscriptionDeleted = internalMutation({
     if (!sub) return { duplicate: false as const, ignored: true as const };
     await ctx.db.patch("subscriptions", sub._id, { stripeSubscriptionId: undefined });
     await audit(ctx, { actorType: "system", clientId: sub.clientId, action: "subscription.autocharge_ended", resourceType: "subscription", resourceId: sub._id });
+    const client = await ctx.db.get("clients", sub.clientId);
+    await notify(ctx, "stripe_subscription_cancel", {
+      clientId: sub.clientId,
+      data: { state: "ended", client: client?.displayName ?? "Cliente", service: sub.name, endDate: "" },
+      ctaPath: `/admin/clients/${sub.clientId}`,
+      dedupeSubject: args.eventId,
+    });
     return { duplicate: false as const };
   },
 });

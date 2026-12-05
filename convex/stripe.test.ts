@@ -224,13 +224,34 @@ describe("addebito automatico degli abbonamenti", () => {
     expect(notes.some((n) => n.kind === "stripe_payment_failed")).toBe(true);
   });
 
-  it("abbonamento terminato su Stripe: si scollega ma NON si annulla quello del portale", async () => {
+  it("abbonamento terminato su Stripe: si scollega ma NON si annulla quello del portale; l'amministratore e' avvisato", async () => {
     const h = await setup();
     const subId = await h.sub(h.clientA);
     await post(h.t, evt("customer.subscription.deleted", { id: "sub_A" }));
     const after = await h.get("subscriptions", subId);
     expect(after?.stripeSubscriptionId).toBeUndefined();
     expect(after?.status).toBe("active");
+    const notes = await h.t.run((ctx) => ctx.db.query("notifications").collect());
+    expect(notes.some((n) => n.kind === "stripe_subscription_cancel" && n.subject.startsWith("Abbonamento terminato"))).toBe(true);
+  });
+
+  it("il cliente annulla dal portale di Stripe: email all'amministratore con la data di fine, una sola volta; gli altri aggiornamenti si ignorano", async () => {
+    const h = await setup();
+    const subId = await h.sub(h.clientA);
+    const endSeconds = Math.floor((NOW + 20 * DAY) / 1000);
+    const cancel = { ...evt("customer.subscription.updated", { id: "sub_A", cancel_at_period_end: true, cancel_at: endSeconds }), id: "evt_cancel" };
+    const withPrev = { ...cancel, data: { object: cancel.data.object, previous_attributes: { cancel_at_period_end: false, cancel_at: null } } };
+    expect((await post(h.t, withPrev)).status).toBe(200);
+    await post(h.t, withPrev); // ripetuto da Stripe
+    const notes = (await h.t.run((ctx) => ctx.db.query("notifications").collect())).filter((n) => n.kind === "stripe_subscription_cancel");
+    expect(notes).toHaveLength(1);
+    expect(notes[0].subject).toContain("Annullamento abbonamento");
+    expect(notes[0].body).toContain("Il servizio resta valido fino al");
+    expect((await h.get("subscriptions", subId))?.stripeSubscriptionId).toBe("sub_A"); // non si tocca nulla
+    // aggiornamento qualunque (es. cambio carta) o abbonamento gia' annullato: nessuna email
+    await post(h.t, { ...evt("customer.subscription.updated", { id: "sub_A", cancel_at_period_end: true }), data: { object: { id: "sub_A", cancel_at_period_end: true }, previous_attributes: { default_payment_method: "pm_x" } } });
+    await post(h.t, evt("customer.subscription.updated", { id: "sub_A", cancel_at_period_end: false }));
+    expect((await h.t.run((ctx) => ctx.db.query("notifications").collect())).filter((n) => n.kind === "stripe_subscription_cancel")).toHaveLength(1);
   });
 });
 

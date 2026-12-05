@@ -322,6 +322,9 @@ http.route({
       case "subscriptionDeleted":
         await ctx.runMutation(internal.stripe.onSubscriptionDeleted, event.args);
         break;
+      case "cancellationRequested":
+        await ctx.runMutation(internal.stripe.onCancellationRequested, event.args);
+        break;
       case "ignored":
         return reply(200, { ok: true, ignored: true });
     }

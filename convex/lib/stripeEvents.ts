@@ -19,6 +19,7 @@ export type ParsedStripeEvent =
   | { kind: "invoicePaid"; args: { eventId: string; stripeInvoiceId: string; stripeSubscriptionId?: string; customerId?: string; paymentIntentId?: string; amountPaid: number; currency: string; paidAt: number } }
   | { kind: "paymentFailed"; args: { eventId: string; stripeInvoiceId: string; stripeSubscriptionId?: string; customerId?: string; amountDue: number; reason?: string; occurredAt: number } }
   | { kind: "subscriptionDeleted"; args: { eventId: string; stripeSubscriptionId: string } }
+  | { kind: "cancellationRequested"; args: { eventId: string; stripeSubscriptionId: string; cancelAt?: number } }
   | { kind: "ignored" };
 
 export const HANDLED_STRIPE_EVENTS = [
@@ -27,6 +28,7 @@ export const HANDLED_STRIPE_EVENTS = [
   "invoice.paid",
   "invoice.payment_failed",
   "customer.subscription.deleted",
+  "customer.subscription.updated",
 ] as const;
 
 function invoiceSubscription(o: Json): string | undefined {
@@ -109,6 +111,18 @@ export function parseStripeEvent(payload: unknown): ParsedStripeEvent {
       kind: "paymentFailed",
       args: { eventId, stripeInvoiceId, stripeSubscriptionId: invoiceSubscription(o), customerId: ref(o.customer), amountDue, occurredAt: createdAt },
     };
+  }
+
+  // Il cliente chiede l'annullamento dal portale di Stripe (a fine periodo). Si considera SOLO il passaggio a «annullato»,
+  // non gli altri aggiornamenti dell'abbonamento (che sono tanti e non ci interessano).
+  if (type === "customer.subscription.updated") {
+    const id = str(o.id);
+    const previous = data && isObj(data.previous_attributes) ? data.previous_attributes : undefined;
+    const cancelAtSeconds = int(o.cancel_at);
+    const isCancelled = o.cancel_at_period_end === true || cancelAtSeconds !== undefined;
+    const justChanged = previous !== undefined && ("cancel_at_period_end" in previous || "cancel_at" in previous);
+    if (!id || !isCancelled || !justChanged) return { kind: "ignored" };
+    return { kind: "cancellationRequested", args: { eventId, stripeSubscriptionId: id, cancelAt: cancelAtSeconds !== undefined ? cancelAtSeconds * 1000 : undefined } };
   }
 
   if (type === "customer.subscription.deleted") {

@@ -234,6 +234,21 @@ export const NOTIFY_KINDS = {
       ctaLabel: "Apri il cliente",
     }),
   },
+  stripe_subscription_cancel: {
+    audience: "admin",
+    label: "Il cliente annulla l'abbonamento",
+    description: "Quando un cliente annulla (o ha già concluso) l'abbonamento dal portale di Stripe: serve a disdire il servizio per quel cliente.",
+    defaultEnabled: true,
+    render: (d) => ({
+      subject: d.state === "ended" ? `Abbonamento terminato: ${d.client}${d.service ? ` (${d.service})` : ""}` : `Annullamento abbonamento: ${d.client}${d.service ? ` (${d.service})` : ""}`,
+      heading: d.state === "ended" ? "Abbonamento terminato" : "Il cliente ha annullato l'abbonamento",
+      body:
+        d.state === "ended"
+          ? `L'abbonamento${d.service ? ` «${d.service}»` : ""} di ${d.client} è terminato su Stripe: non ci saranno altri addebiti.\n\nDisdici il servizio per questo cliente e, se serve, annulla l'abbonamento nel portale.`
+          : `${d.client} ha annullato l'abbonamento${d.service ? ` «${d.service}»` : ""} dal portale di Stripe.${d.endDate ? `\n\nIl servizio resta valido fino al ${d.endDate}: dopo quella data non ci saranno altri addebiti.` : ""}\n\nOrganizza la disdetta del servizio per questo cliente e, a fine periodo, annulla l'abbonamento nel portale.`,
+      ctaLabel: "Apri il cliente",
+    }),
+  },
   ticket_new: {
     audience: "admin",
     label: "Nuovo ticket di assistenza",
