@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { signStripeForTest } from "./lib/stripeSignature";
+import fixtures from "../test/fixtures/stripeSandboxEvents.json";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -385,5 +386,43 @@ describe("azioni verso Stripe (con Stripe simulato)", () => {
     const fn = mockStripe(() => ({ url: "https://billing.stripe.com/p/session/x" }));
     expect(await code(h.t.action(api.stripeActions.createCustomerPortalSession, { token, unlockToken: "y".repeat(43) }))).toBe("UNLOCK_REQUIRED");
     expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("eventi REALI di Stripe (sandbox) attraverso il webhook", () => {
+  /** Eventi catturati da Stripe in modalita' sandbox: stessa forma che ricevera' il portale in produzione. */
+  const real = fixtures as unknown as { invoicePaid: object; cancel: object; failed: object; subscriptionIdOk: string; subscriptionIdKo: string };
+
+  it("addebito mensile reale da 107 €: la fattura aperta dell'abbonamento passa a «Pagata»", async () => {
+    const h = await setup();
+    const subId = await h.sub(h.clientA);
+    await h.t.run((ctx) => ctx.db.patch("subscriptions", subId, { stripeSubscriptionId: real.subscriptionIdOk }));
+    const inv = await h.invoice(h.clientA, "F-REALE", 10700, { subscriptionId: subId });
+    expect((await post(h.t, real.invoicePaid)).status).toBe(200);
+    const after = await h.get("invoices", inv);
+    expect(after?.status).toBe("paid");
+    expect(after?.stripeRef).toMatch(/^(pi|in)_/);
+    expect(await h.t.run((ctx) => ctx.db.query("stripePayments").collect())).toHaveLength(1);
+  });
+
+  it("addebito rifiutato reale: la fattura resta da pagare e l'amministratore e' avvisato", async () => {
+    const h = await setup();
+    const subId = await h.sub(h.clientA);
+    await h.t.run((ctx) => ctx.db.patch("subscriptions", subId, { stripeSubscriptionId: real.subscriptionIdKo }));
+    const inv = await h.invoice(h.clientA, "F-RIFIUTO", 10700, { subscriptionId: subId });
+    expect((await post(h.t, real.failed)).status).toBe(200);
+    expect((await h.get("invoices", inv))?.status).toBe("sent");
+    const notes = await h.t.run((ctx) => ctx.db.query("notifications").collect());
+    expect(notes.some((n) => n.kind === "stripe_payment_failed")).toBe(true);
+  });
+
+  it("annullamento reale a fine periodo: email all'amministratore con la data", async () => {
+    const h = await setup();
+    const subId = await h.sub(h.clientA);
+    await h.t.run((ctx) => ctx.db.patch("subscriptions", subId, { stripeSubscriptionId: real.subscriptionIdOk }));
+    expect((await post(h.t, real.cancel)).status).toBe(200);
+    const note = (await h.t.run((ctx) => ctx.db.query("notifications").collect())).find((n) => n.kind === "stripe_subscription_cancel");
+    expect(note?.subject).toContain("Annullamento abbonamento");
+    expect(note?.body).toMatch(/Il servizio resta valido fino al \d{2}\/\d{2}\/\d{4}/);
   });
 });
