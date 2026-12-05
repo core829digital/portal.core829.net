@@ -6,9 +6,10 @@ import { requireAdmin } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { notify } from "./lib/notify";
 import { closeLinkedDeadlines } from "./deadlines";
-import { formatDateIt, formatEuroIt } from "./lib/reminders";
 import { requireUnlock, resolveLink } from "./lib/links";
 import { payNowAllowed } from "./lib/stripePay";
+import { afterRenewalSettled, RENEWAL_LEAD_DAYS, renewalInvoiceNumber } from "./lib/renewalInvoices";
+import { DAY_MS, formatDateIt, formatEuroIt } from "./lib/reminders";
 
 /**
  * Incassi da Stripe. Tutte le funzioni di scrittura qui sotto sono INTERNE: le chiama soltanto l'endpoint
@@ -32,7 +33,7 @@ async function claimEvent(ctx: MutationCtx, eventId: string, type: string): Prom
 }
 
 /** Chiude il pagamento del portale come incassato. Stesso effetto di «Segna come pagata», ma firmato dal sistema. */
-async function settleInvoice(ctx: MutationCtx, invoice: Doc<"invoices">, paidAt: number, stripeRef: string, method: string | undefined): Promise<void> {
+async function settleInvoice(ctx: MutationCtx, invoice: Doc<"invoices">, paidAt: number, stripeRef: string, method: string | undefined, chargedByStripeSubscription: boolean): Promise<void> {
   await closeLinkedDeadlines(ctx, { invoiceId: invoice._id });
   await ctx.db.patch("invoices", invoice._id, { status: "paid", paidAt, stripeRef });
   await audit(ctx, {
@@ -46,12 +47,45 @@ async function settleInvoice(ctx: MutationCtx, invoice: Doc<"invoices">, paidAt:
   if (invoice.visibleToClient) {
     await notify(ctx, "invoice_paid", {
       clientId: invoice.clientId,
-      data: { number: invoice.number, amount: formatEuroIt(invoice.amountCents), due: formatDateIt(invoice.dueAt), note: invoice.note ?? "" },
+      data: { number: invoice.number, amount: formatEuroIt(invoice.amountCents), due: formatDateIt(invoice.dueAt), note: invoice.note ?? "", what: invoice.renewalFor !== undefined ? "pagamento" : "" },
     });
   }
+  await afterRenewalSettled(ctx, { ...invoice, status: "paid", paidAt }, { chargedByStripeSubscription });
 }
 
 type Money = { amountCents: number; occurredAt: number; stripeRef: string; stripeInvoiceId?: string; method?: string };
+
+/**
+ * Crea da sola la registrazione di un pagamento di abbonamento gia' incassato (non e' una fattura fiscale: quella la emette la commercialista).
+ * La data di rinnovo avanza solo se l'incasso e' vicino alla scadenza attesa.
+ */
+async function createPaidRenewal(ctx: MutationCtx, sub: Doc<"subscriptions">, money: Money): Promise<Doc<"invoices">> {
+  const near = sub.nextRenewalAt !== undefined && money.occurredAt >= sub.nextRenewalAt - RENEWAL_LEAD_DAYS * DAY_MS && money.occurredAt <= sub.nextRenewalAt + 3 * DAY_MS;
+  const number = await renewalInvoiceNumber(ctx, sub._id, money.occurredAt, "PAG");
+  const id = await ctx.db.insert("invoices", {
+    clientId: sub.clientId,
+    subscriptionId: sub._id,
+    number,
+    issuedAt: money.occurredAt,
+    dueAt: money.occurredAt,
+    amountCents: money.amountCents,
+    currency: "EUR",
+    status: "paid",
+    paidAt: money.occurredAt,
+    note: `Abbonamento «${sub.name}»`,
+    visibleToClient: true,
+    stripeRef: money.stripeRef,
+    renewalFor: near ? sub.nextRenewalAt : undefined,
+  });
+  const invoice = (await ctx.db.get("invoices", id))!;
+  await audit(ctx, { actorType: "system", clientId: sub.clientId, action: "invoice.auto_created_paid", resourceType: "invoice", resourceId: id, metadata: { amountCents: money.amountCents, method: money.method ?? null } });
+  await notify(ctx, "invoice_paid", {
+    clientId: sub.clientId,
+    data: { number, amount: formatEuroIt(money.amountCents), due: formatDateIt(money.occurredAt), note: invoice.note ?? "", what: "pagamento" },
+  });
+  await afterRenewalSettled(ctx, invoice, { chargedByStripeSubscription: true });
+  return invoice;
+}
 
 /**
  * Registra un incasso riuscito e, se possibile, lo abbina al pagamento giusto.
@@ -76,10 +110,17 @@ async function recordSuccess(
     invoice = open[0] ?? null;
   }
 
+  // Addebito di un abbonamento senza un pagamento aperto (primo addebito, abbonamento nuovo...): il pagamento si crea da solo, gia' pagato.
+  let created: Doc<"invoices"> | null = null;
+  if (!invoice && who.subscriptionId && !who.targetInvoiceId) {
+    const sub = await ctx.db.get("subscriptions", who.subscriptionId);
+    if (sub && sub.clientId === who.clientId && sub.status === "active" && sub.amountCents === money.amountCents) created = await createPaidRenewal(ctx, sub, money);
+  }
+
   await ctx.db.insert("stripePayments", {
     clientId: who.clientId,
     subscriptionId: who.subscriptionId,
-    invoiceId: invoice?._id,
+    invoiceId: invoice?._id ?? created?._id,
     stripeRef: money.stripeRef,
     stripeInvoiceId: money.stripeInvoiceId,
     amountCents: money.amountCents,
@@ -89,9 +130,10 @@ async function recordSuccess(
   });
 
   if (invoice) {
-    await settleInvoice(ctx, invoice, money.occurredAt, money.stripeRef, money.method);
+    await settleInvoice(ctx, invoice, money.occurredAt, money.stripeRef, money.method, who.subscriptionId !== undefined);
     return;
   }
+  if (created) return;
 
   // Nessun pagamento aperto corrisponde: i soldi sono arrivati, serve una mano.
   await audit(ctx, {
@@ -294,6 +336,24 @@ export const onSubscriptionDeleted = internalMutation({
   },
 });
 
+/** Non siamo riusciti a spostare l'addebito automatico dopo un pagamento in anticipo: l'amministratore deve controllare per evitare un doppio addebito. */
+export const deferFailed = internalMutation({
+  args: { subscriptionId: v.id("subscriptions") },
+  handler: async (ctx, args): Promise<null> => {
+    const sub = await ctx.db.get("subscriptions", args.subscriptionId);
+    if (!sub) return null;
+    const client = await ctx.db.get("clients", sub.clientId);
+    await audit(ctx, { actorType: "system", clientId: sub.clientId, action: "stripe.defer_failed", resourceType: "subscription", resourceId: sub._id });
+    await notify(ctx, "stripe_payment_failed", {
+      clientId: sub.clientId,
+      data: { client: client?.displayName ?? "cliente", amount: formatEuroIt(sub.amountCents), service: sub.name, reason: "Ha pagato in anticipo ma non siamo riusciti a spostare l'addebito automatico: controlla su Stripe per evitare un doppio addebito." },
+      ctaPath: `/admin/clients/${sub.clientId}`,
+      dedupeSubject: `defer-${sub._id}-${sub.nextRenewalAt ?? 0}`,
+    });
+    return null;
+  },
+});
+
 // ---------------------------------------------------------------------------------------------
 // Supporto per le azioni (chiamate sul server da stripeActions.ts)
 // ---------------------------------------------------------------------------------------------
@@ -410,7 +470,7 @@ export const matchPayment = mutation({
     if (!invoice || invoice.clientId !== payment.clientId) return fail("NOT_FOUND", "Pagamento non trovato.");
     if (invoice.status === "paid" || invoice.status === "cancelled") return fail("BAD_STATE", "Questo pagamento è già chiuso.");
     if (invoice.amountCents !== payment.amountCents) return fail("BAD_STATE", "L'importo non coincide con l'incasso.");
-    await settleInvoice(ctx, invoice, payment.occurredAt, payment.stripeRef, payment.method);
+    await settleInvoice(ctx, invoice, payment.occurredAt, payment.stripeRef, payment.method, payment.subscriptionId !== undefined);
     await ctx.db.patch("stripePayments", payment._id, { invoiceId: invoice._id });
     await audit(ctx, { actorType: "admin", actorId, clientId: invoice.clientId, action: "stripe.payment_matched", resourceType: "invoice", resourceId: invoice._id });
     return null;

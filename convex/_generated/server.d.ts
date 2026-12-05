@@ -41,6 +41,8 @@ type Env = {
   readonly SITE_BRIDGE_SECRET?: string;
   readonly CLIENTS_EMAIL_FROM?: string;
   readonly NOTIFY_ADMIN_EMAILS?: string;
+  readonly NOTIFY_COPY_EMAILS?: string;
+  readonly LINK_VAULT_KEY?: string;
   readonly CRM_LEADS_URL?: string;
   readonly CRM_LEADS_SECRET?: string;
   readonly TELEGRAM_BOT_TOKEN?: string;

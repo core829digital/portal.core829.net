@@ -18,7 +18,7 @@ export type EmailMessage = {
   html: string;
   replyTo?: string;
   /** Copia nascosta (es. nella casella ufficiale, per tenere traccia di cio' che si invia). */
-  bcc?: string;
+  bcc?: string | string[];
   attachments?: EmailAttachment[];
 };
 
@@ -44,7 +44,7 @@ export async function sendEmail(apiKey: string, message: EmailMessage): Promise<
         text: message.text,
         html: message.html,
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
-        ...(message.bcc ? { bcc: [message.bcc] } : {}),
+        ...(message.bcc && message.bcc.length > 0 ? { bcc: Array.isArray(message.bcc) ? message.bcc : [message.bcc] } : {}),
         ...(message.attachments && message.attachments.length > 0 ? { attachments: message.attachments } : {}),
       }),
     });

@@ -131,6 +131,10 @@ export async function buildOverview(ctx: QueryCtx, clientId: Id<"clients">) {
         subscriptionName: i.subscriptionId ? (subscriptions.find((s) => s._id === i.subscriptionId)?.name ?? null) : null,
         /** Mostra «Paga ora»: solo se l'amministratore lo ha abilitato (vedi lib/stripePay.ts). */
         payNow: payNowAllowed(i),
+        /** Creato dal sistema per un rinnovo: nel portale si chiama «Pagamento», non «Fattura» (la fattura fiscale e' un'altra cosa). */
+        isRenewal: i.renewalFor !== undefined,
+        /** Sara' addebitato in automatico alla scadenza (se ancora da pagare). */
+        autopay: i.status !== "paid" && i.subscriptionId !== undefined && subscriptions.find((s) => s._id === i.subscriptionId)?.stripeSubscriptionId !== undefined,
       })),
     },
   };

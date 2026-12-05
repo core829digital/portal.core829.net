@@ -1,10 +1,13 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { action, env, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { requireAdmin } from "./lib/auth";
 import { randomToken } from "./lib/crypto";
 import { fail } from "./lib/errors";
 import { hashLinkToken } from "./lib/links";
+import { openToken, sealToken, vaultEnabled } from "./lib/linkVault";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { assertIntInRange, cleanText } from "./lib/text";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,6 +46,7 @@ export const create = mutation({
       label: args.label === undefined ? undefined : cleanText(args.label, { field: "etichetta", max: 60 }),
       expiresAt,
       useCount: 0,
+      tokenCipher: vaultEnabled(env.LINK_VAULT_KEY) ? await sealToken(env.LINK_VAULT_KEY, token) : undefined,
     });
     await audit(ctx, {
       actorType: "admin",
@@ -104,6 +108,44 @@ export const listByClient = query({
       revokedAt: l.revokedAt ?? null,
       lastUsedAt: l.lastUsedAt ?? null,
       useCount: l.useCount,
+      /** L'amministratore puo' rivedere il link (solo se attivo e salvato nella cassaforte). */
+      canReveal: l.active && l.tokenCipher !== undefined,
     }));
+  },
+});
+
+/** Solo per l'azione `reveal`: il testo cifrato di un link ATTIVO (l'accesso admin e' verificato prima, dall'azione). */
+export const cipherForReveal = internalQuery({
+  args: { linkId: v.id("accessLinks") },
+  handler: async (ctx, args): Promise<{ clientId: Id<"clients">; sealed: string } | null> => {
+    const link = await ctx.db.get("accessLinks", args.linkId);
+    if (!link || !link.active || !link.tokenCipher) return null;
+    return { clientId: link.clientId, sealed: link.tokenCipher };
+  },
+});
+
+export const logReveal = internalMutation({
+  args: { linkId: v.id("accessLinks"), clientId: v.id("clients"), actorId: v.string() },
+  handler: async (ctx, args): Promise<null> => {
+    await audit(ctx, { actorType: "admin", actorId: args.actorId, clientId: args.clientId, action: "access_link.revealed", resourceType: "accessLink", resourceId: args.linkId });
+    return null;
+  },
+});
+
+/**
+ * Amministratore: rivede il link di un cliente (quelli creati con la cassaforte attiva). Ogni visualizzazione e' registrata.
+ * Restituisce il token; l'indirizzo completo lo compone il browser.
+ */
+export const reveal = action({
+  args: { linkId: v.id("accessLinks") },
+  handler: async (ctx, args): Promise<{ token: string }> => {
+    const { actorId } = await ctx.runQuery(internal.docStudio.assertAdmin, {}); // prima di tutto: solo l'amministratore
+    if (!vaultEnabled(env.LINK_VAULT_KEY)) return fail("BAD_STATE", "La visualizzazione dei link non è attiva: manca la chiave di sicurezza.");
+    const row = await ctx.runQuery(internal.accessLinks.cipherForReveal, { linkId: args.linkId });
+    if (!row) return fail("NOT_FOUND", "Questo link non si può rivedere (è scaduto, revocato o creato prima dell'attivazione). Creane uno nuovo.");
+    const token = await openToken(env.LINK_VAULT_KEY, row.sealed);
+    if (!token) return fail("BAD_STATE", "Non riesco a leggere questo link. Creane uno nuovo.");
+    await ctx.runMutation(internal.accessLinks.logReveal, { linkId: args.linkId, clientId: row.clientId, actorId });
+    return { token };
   },
 });

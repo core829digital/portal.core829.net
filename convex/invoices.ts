@@ -7,6 +7,7 @@ import { INVOICE_TRANSITIONS, isInvoiceFinal } from "./lib/invoiceFlow";
 import { fail } from "./lib/errors";
 import { notify } from "./lib/notify";
 import { closeLinkedDeadlines } from "./deadlines";
+import { afterRenewalSettled } from "./lib/renewalInvoices";
 import { formatDateIt, formatEuroIt } from "./lib/reminders";
 import { assertCents, assertTimestamp, cleanText, invalid } from "./lib/text";
 import { STRIPE_MIN_CENTS } from "./lib/stripePay";
@@ -163,6 +164,8 @@ export const setStatus = mutation({
       patch.paidAt = args.paidAt === undefined ? Date.now() : assertTimestamp(args.paidAt, "data di pagamento");
     }
     await ctx.db.patch("invoices", args.invoiceId, patch);
+    // Pagato a mano (es. bonifico): il rinnovo avanza e, se c'e' l'addebito automatico, Stripe non addebita una seconda volta.
+    if (args.status === "paid") await afterRenewalSettled(ctx, { ...invoice, ...patch }, { chargedByStripeSubscription: false });
     await audit(ctx, {
       actorType: "admin",
       actorId,
@@ -173,7 +176,7 @@ export const setStatus = mutation({
       metadata: { from: invoice.status, to: args.status },
     });
     if (invoice.visibleToClient) {
-      const data = { number: invoice.number, amount: formatEuroIt(invoice.amountCents), due: formatDateIt(invoice.dueAt), note: invoice.note ?? "" };
+      const data = { number: invoice.number, amount: formatEuroIt(invoice.amountCents), due: formatDateIt(invoice.dueAt), note: invoice.note ?? "", what: invoice.renewalFor !== undefined ? "pagamento" : "" };
       if (args.status === "sent") await notify(ctx, "invoice_sent", { clientId: invoice.clientId, data, dedupeSubject: invoice._id });
       if (args.status === "paid") await notify(ctx, "invoice_paid", { clientId: invoice.clientId, data });
     }

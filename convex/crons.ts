@@ -13,6 +13,8 @@ crons.interval("pulizia eventi webhook", { hours: 6 }, internal.maintenance.expi
 
 crons.interval("avanzamento delle date di rinnovo degli abbonamenti", { hours: 3 }, internal.reminders.run, {});
 
+crons.interval("pagamenti dei rinnovi creati in anticipo", { hours: 1 }, internal.reminders.generateRenewalInvoices, {});
+
 crons.interval("promemoria interno per le scadenze dello scadenziario", { hours: 6 }, internal.deadlines.sendReminders, {});
 
 // Ogni ora al minuto :30 (UTC e Roma hanno scarto di ore intere). La funzione spedisce solo dalle 10:30 alle 18:59 ORA DI ROMA,

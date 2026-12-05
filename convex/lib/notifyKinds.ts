@@ -50,9 +50,9 @@ export const NOTIFY_KINDS = {
     description: "Quando una fattura risulta pagata.",
     defaultEnabled: true,
     render: (d) => ({
-      subject: `Pagamento ricevuto: fattura ${d.number}`,
+      subject: `Pagamento ricevuto: ${d.what || "fattura"} ${d.number}`,
       heading: "Grazie, pagamento ricevuto",
-      body: `Abbiamo ricevuto il pagamento della fattura ${d.number} di ${d.amount}. La trovi segnata come pagata nel tuo spazio.`,
+      body: `Abbiamo ricevuto il pagamento ${d.what ? "" : "della fattura "}${d.number} di ${d.amount}. Lo trovi segnato come pagato nel tuo spazio.`,
       ctaLabel: OPEN_PORTAL,
     }),
   },

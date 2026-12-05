@@ -253,7 +253,7 @@ export function BillingWidget({ data, token }: { data: PortalData; token?: strin
             {invoices.map((invoice) => (
               <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 p-4">
                 <div>
-                  <p className="font-medium">Fattura {invoice.number}</p>
+                  <p className="font-medium">{invoice.isRenewal ? "Pagamento" : "Fattura"} {invoice.number}</p>
                   {invoice.subscriptionName ? <p className="text-sm text-muted-foreground">Abbonamento: {invoice.subscriptionName}</p> : null}
                   {invoice.hasPdf ? <p className="text-sm text-muted-foreground">Il PDF è disponibile nella sezione Documenti.</p> : null}
                   <p className="text-sm text-muted-foreground">
@@ -261,6 +261,9 @@ export function BillingWidget({ data, token }: { data: PortalData; token?: strin
                     {invoice.status === "paid" && invoice.paidAt ? ` · pagata il ${formatDate(invoice.paidAt)}` : ` · scade il ${formatDate(invoice.dueAt)}`}
                   </p>
                   {invoice.note ? <p className="mt-1 text-sm text-muted-foreground">{invoice.note}</p> : null}
+                  {invoice.autopay ? (
+                    <p className="mt-1 text-sm text-muted-foreground">Verrà addebitato in automatico il {formatDate(invoice.dueAt)}. Se paghi prima con «Paga ora», non verrà addebitato di nuovo.</p>
+                  ) : null}
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-lg font-semibold tabular-nums">{formatCents(invoice.amountCents)}</span>
