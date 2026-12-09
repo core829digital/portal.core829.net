@@ -5,8 +5,9 @@ import { audit } from "./lib/audit";
 import { requireAdmin } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { closeLinkedDeadlines } from "./deadlines";
-import { assertCents, assertTimestamp, cleanText } from "./lib/text";
+import { assertCents, assertTimestamp, cleanText, invalid } from "./lib/text";
 import { subscriptionInterval, subscriptionStatus } from "./lib/validators";
+import { STRIPE_MIN_CENTS } from "./lib/stripePay";
 
 const nullableString = v.optional(v.union(v.string(), v.null()));
 const nullableNumber = v.optional(v.union(v.number(), v.null()));
@@ -56,6 +57,8 @@ export const create = mutation({
       status: "active",
       startedAt: assertTimestamp(args.startedAt, "data di inizio"),
       nextRenewalAt: args.nextRenewalAt === undefined ? undefined : assertTimestamp(args.nextRenewalAt, "prossimo rinnovo"),
+      // I rinnovi seguono il giorno della data di rinnovo indicata, anche se diverso da quello di inizio.
+      renewalAnchorDay: args.nextRenewalAt === undefined ? undefined : new Date(args.nextRenewalAt).getUTCDate(),
     });
     await audit(ctx, {
       actorType: "admin",
@@ -79,6 +82,7 @@ export const update = mutation({
     contractDocumentId: v.optional(v.union(v.id("documents"), v.null())),
     amountCents: v.optional(v.number()),
     interval: v.optional(subscriptionInterval),
+    startedAt: v.optional(v.number()),
     nextRenewalAt: nullableNumber,
   },
   handler: async (ctx, args) => {
@@ -98,13 +102,59 @@ export const update = mutation({
     if (args.contractDocumentId !== undefined) patch.contractDocumentId = args.contractDocumentId ?? undefined;
     if (args.amountCents !== undefined) patch.amountCents = assertCents(args.amountCents);
     if (args.interval !== undefined) patch.interval = args.interval;
+    if (args.startedAt !== undefined) patch.startedAt = assertTimestamp(args.startedAt, "data di inizio");
     if (args.nextRenewalAt !== undefined) {
-      patch.nextRenewalAt = args.nextRenewalAt === null ? undefined : assertTimestamp(args.nextRenewalAt, "prossimo rinnovo");
+      if (args.nextRenewalAt === null) {
+        patch.nextRenewalAt = undefined;
+        patch.renewalAnchorDay = undefined;
+      } else {
+        patch.nextRenewalAt = assertTimestamp(args.nextRenewalAt, "prossimo rinnovo");
+        // I rinnovi successivi cadono nello stesso giorno del mese della nuova data, non in quello di inizio.
+        patch.renewalAnchorDay = new Date(patch.nextRenewalAt).getUTCDate();
+      }
+    }
+
+    // Con l'addebito automatico attivo importo, periodicita' e data li decide Stripe: cambiarli solo qui
+    // mostrerebbe al cliente una scadenza diversa da quella dell'addebito reale.
+    if (
+      subscription.stripeSubscriptionId !== undefined &&
+      ((patch.amountCents !== undefined && patch.amountCents !== subscription.amountCents) ||
+        (patch.interval !== undefined && patch.interval !== subscription.interval) ||
+        ("nextRenewalAt" in patch && patch.nextRenewalAt !== subscription.nextRenewalAt))
+    ) {
+      return fail("BAD_STATE", "Addebito automatico attivo: importo, periodicità e data di rinnovo si cambiano su Stripe.");
+    }
+
+    const startedAt = patch.startedAt ?? subscription.startedAt;
+    const nextRenewalAt = "nextRenewalAt" in patch ? patch.nextRenewalAt : subscription.nextRenewalAt;
+    if (nextRenewalAt !== undefined && nextRenewalAt < startedAt) {
+      return invalid("nextRenewalAt", "Il prossimo rinnovo non può essere prima della data di inizio.");
     }
 
     const fields = Object.keys(patch);
     if (fields.length === 0) return null;
     await ctx.db.patch("subscriptions", args.subscriptionId, patch);
+
+    // Il pagamento «da pagare» gia' creato dal sistema per il rinnovo in corso segue la nuova data e il nuovo importo:
+    // altrimenti il cliente vedrebbe la vecchia scadenza e, spostando la data, ne arriverebbe un secondo.
+    // Quelli gia' scaduti («overdue»), pagati o annullati non si toccano.
+    let movedInvoices = 0;
+    const oldRenewal = subscription.nextRenewalAt;
+    const newAmount = patch.amountCents ?? subscription.amountCents;
+    if (oldRenewal !== undefined && nextRenewalAt !== undefined && (nextRenewalAt !== oldRenewal || newAmount !== subscription.amountCents)) {
+      const linked = await ctx.db.query("invoices").withIndex("by_subscriptionId", (q) => q.eq("subscriptionId", subscription._id)).take(100);
+      for (const invoice of linked) {
+        if (invoice.status !== "sent" || invoice.renewalFor !== oldRenewal) continue;
+        await ctx.db.patch("invoices", invoice._id, {
+          dueAt: nextRenewalAt,
+          renewalFor: nextRenewalAt,
+          amountCents: newAmount,
+          payNowEnabled: invoice.payNowEnabled === true && newAmount >= STRIPE_MIN_CENTS,
+        });
+        movedInvoices++;
+      }
+    }
+
     await audit(ctx, {
       actorType: "admin",
       actorId,
@@ -112,7 +162,7 @@ export const update = mutation({
       action: "subscription.updated",
       resourceType: "subscription",
       resourceId: args.subscriptionId,
-      metadata: { fields: fields.join(",") },
+      metadata: { fields: fields.join(","), movedInvoices },
     });
     return null;
   },

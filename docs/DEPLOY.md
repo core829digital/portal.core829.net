@@ -87,3 +87,15 @@ Imposta `SITE_BRIDGE_SECRET` su Convex del portale e sul sito come descritto in 
 ## 11. Firma elettronica dei clienti
 
 Vedi `docs/FIRMA.md` (valore legale incluso). Nessuna configurazione in più: usa Resend già impostato.
+
+## 12. Modifica dei dati di rinnovo degli abbonamenti (dopo il deploy di Convex)
+
+1. `git pull origin main`, poi `npx convex deploy` (nuovo campo facoltativo `renewalAnchorDay` sugli abbonamenti, funzioni aggiornate).
+   Se su Vercel il comando di build e' gia' `npx convex deploy --cmd "npm run build"`, Convex si aggiorna da solo con la pubblicazione.
+2. In *Abbonamenti* (elenco generale o scheda del cliente) il pulsante **Modifica** apre nome, descrizione, importo, periodicita',
+   data di inizio, prossimo rinnovo, progetto e contratto.
+3. Cosa succede quando si salva:
+   - i rinnovi successivi cadono nello stesso giorno del mese della nuova data (non piu' in quello di inizio);
+   - il pagamento «da pagare» gia' creato dal sistema per il rinnovo in corso segue la nuova data e il nuovo importo
+     (quelli scaduti, pagati, annullati o creati a mano non si toccano);
+   - con l'addebito automatico Stripe attivo importo, periodicita' e rinnovo sono bloccati: si cambiano su Stripe.

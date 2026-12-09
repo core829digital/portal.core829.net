@@ -1,7 +1,7 @@
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { addInterval, DAY_MS } from "./reminders";
+import { addInterval, DAY_MS, renewalAnchorDay } from "./reminders";
 
 /**
  * Pagamenti dei rinnovi degli abbonamenti, creati dal sistema.
@@ -45,7 +45,7 @@ export async function afterRenewalSettled(ctx: MutationCtx, invoice: Doc<"invoic
   if (!invoice.subscriptionId || invoice.renewalFor === undefined) return;
   const sub = await ctx.db.get("subscriptions", invoice.subscriptionId);
   if (!sub || sub.status !== "active" || sub.nextRenewalAt !== invoice.renewalFor) return;
-  const next = addInterval(sub.nextRenewalAt, sub.interval, new Date(sub.startedAt).getUTCDate());
+  const next = addInterval(sub.nextRenewalAt, sub.interval, renewalAnchorDay(sub));
   await ctx.db.patch("subscriptions", sub._id, { nextRenewalAt: next });
   if (sub.stripeSubscriptionId && !opts.chargedByStripeSubscription) {
     await ctx.scheduler.runAfter(0, internal.stripeActions.deferAutopay, {

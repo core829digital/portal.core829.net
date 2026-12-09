@@ -161,6 +161,11 @@ export default defineSchema({
     status: subscriptionStatus,
     startedAt: v.number(),
     nextRenewalAt: v.optional(v.number()),
+    /**
+     * Giorno del mese (1-31) su cui cadono i rinnovi successivi, quando l'amministratore ha modificato a mano la data
+     * di rinnovo. Se manca vale il giorno della data di inizio (`startedAt`).
+     */
+    renewalAnchorDay: v.optional(v.number()),
     cancelledAt: v.optional(v.number()),
     /** Se presente, il cliente riceve un promemoria email questo numero di giorni prima del rinnovo (e l'admin una conferma). */
     /** (Non piu' usato: l'unico promemoria e' quello delle 10:30 del giorno prima. Resta per non invalidare i dati esistenti.) */

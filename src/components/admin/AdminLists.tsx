@@ -1,13 +1,16 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import { Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import { NativeSelect } from "@/components/admin/Field";
+import { EditSubscriptionDialog, type EditableSubscription } from "@/components/admin/SubscriptionsPanel";
 import { ProgressBar } from "@/components/ProgressBar";
 import { PageHeader } from "@/components/dash/DashShell";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCents, formatDate, formatDateTime } from "@/lib/format";
@@ -114,6 +117,7 @@ type SubStatus = keyof typeof subscriptionStatusLabel;
 export function SubscriptionsOverview() {
   const [status, setStatus] = useState<SubStatus | "all">("all");
   const rows = useQuery(api.dashboard.subscriptions, status === "all" ? {} : { status });
+  const [toEdit, setToEdit] = useState<EditableSubscription | null>(null);
   return (
     <>
       <PageHeader
@@ -146,6 +150,7 @@ export function SubscriptionsOverview() {
                 <TableHead>Prossimo rinnovo</TableHead>
                 <TableHead>Fatture collegate</TableHead>
                 <TableHead>Stato</TableHead>
+                <TableHead className="sr-only">Azioni</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -165,12 +170,20 @@ export function SubscriptionsOverview() {
                   <TableCell>
                     <Badge variant={s.status === "active" ? "default" : "secondary"}>{subscriptionStatusLabel[s.status]}</Badge>
                   </TableCell>
+                  <TableCell className="text-right">
+                    {s.status !== "cancelled" ? (
+                      <Button size="sm" variant="outline" onClick={() => setToEdit(s)} aria-label={`Modifica ${s.name}`}>
+                        <Pencil aria-hidden /> Modifica
+                      </Button>
+                    ) : null}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </Card>
       )}
+      {toEdit ? <EditSubscriptionDialog subscription={toEdit} onClose={() => setToEdit(null)} /> : null}
     </>
   );
 }

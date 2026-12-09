@@ -8,6 +8,11 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type Interval = "month" | "year";
 
+/** Giorno del mese su cui cadono i rinnovi: quello scelto dall'amministratore modificando la data, altrimenti quello di inizio. */
+export function renewalAnchorDay(sub: { startedAt: number; renewalAnchorDay?: number }): number {
+  return sub.renewalAnchorDay ?? new Date(sub.startedAt).getUTCDate();
+}
+
 function daysInMonth(year: number, monthIndex: number): number {
   return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
 }

@@ -1,7 +1,7 @@
 import { internalMutation } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { coversRenewal, RENEWAL_LEAD_DAYS, renewalInvoiceNumber } from "./lib/renewalInvoices";
-import { advanceRenewal, DAY_MS } from "./lib/reminders";
+import { advanceRenewal, DAY_MS, renewalAnchorDay } from "./lib/reminders";
 import { STRIPE_MIN_CENTS } from "./lib/stripePay";
 
 const BATCH = 100;
@@ -22,8 +22,7 @@ export const run = internalMutation({
     let advanced = 0;
     for (const subscription of past) {
       if (subscription.nextRenewalAt === undefined) continue;
-      const anchorDay = new Date(subscription.startedAt).getUTCDate();
-      const next = advanceRenewal(subscription.nextRenewalAt, subscription.interval, now, anchorDay);
+      const next = advanceRenewal(subscription.nextRenewalAt, subscription.interval, now, renewalAnchorDay(subscription));
       if (next !== subscription.nextRenewalAt) {
         await ctx.db.patch("subscriptions", subscription._id, { nextRenewalAt: next });
         advanced++;

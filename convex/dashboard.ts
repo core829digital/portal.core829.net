@@ -203,11 +203,15 @@ export const subscriptions = query({
       linkedInvoices: linked[idx].count,
       openInvoices: linked[idx].open,
       name: s.name,
+      description: s.description ?? null,
+      projectId: s.projectId ?? null,
+      contractDocumentId: s.contractDocumentId ?? null,
       amountCents: s.amountCents,
       interval: s.interval,
       status: s.status,
       startedAt: s.startedAt,
       nextRenewalAt: s.nextRenewalAt ?? null,
+      autopay: s.stripeSubscriptionId !== undefined,
     }));
   },
 });
