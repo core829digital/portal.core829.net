@@ -127,9 +127,13 @@ export function NeuralNoise({
   const [failed, setFailed] = useState(false);
   // Valori correnti letti dal loop senza riavviare l'effetto
   const live = useRef({ paused, color, speed });
-  live.current = { paused, color, speed };
   const onCanvasRef = useRef(onCanvas);
-  onCanvasRef.current = onCanvas;
+  // Aggiorna i valori letti dal loop di disegno senza riavviarlo (dopo il rendering, non durante).
+  // Dichiarato prima dell'effetto principale: React esegue gli effetti in ordine, i valori sono già aggiornati.
+  useEffect(() => {
+    live.current = { paused, color, speed };
+    onCanvasRef.current = onCanvas;
+  });
   const bgKey = background ? background.join(",") : "";
   const colorKey = color.join(",");
 

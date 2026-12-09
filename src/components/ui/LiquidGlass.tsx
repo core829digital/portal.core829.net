@@ -1,6 +1,23 @@
 "use client";
 
-import { createElement, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type DetailedHTMLProps, type HTMLAttributes, type ReactNode } from "react";
+
+// Tipi JSX del custom element <liquid-glass> (attributi della guida ufficiale).
+declare module "react" {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- augmentation dei tipi JSX di React
+  namespace JSX {
+    interface IntrinsicElements {
+      "liquid-glass": DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
+        class?: string;
+        backdrop?: string;
+        colors?: string;
+        dim?: string;
+        "fixed-light"?: string;
+        lazy?: string;
+      };
+    }
+  }
+}
 
 /**
  * Liquid glass CORE829 — struttura identica alla guida ufficiale (github.com/MuhammadaliMS/liquid-glass):
@@ -79,9 +96,20 @@ export function GlassScene({
       cancelled = true;
     };
   }, [source]);
-  return createElement(
-    "liquid-glass",
-    { ref, id, class: className, style, backdrop, colors, dim: String(dim), ...(fixedLight ? { "fixed-light": "" } : {}), ...(lazy ? { lazy: "" } : {}) },
-    children
+  // JSX invece di createElement(): il ref passa come prop `ref` (regola react-hooks/refs), a runtime è identico.
+  return (
+    <liquid-glass
+      ref={ref}
+      id={id}
+      class={className}
+      style={style}
+      backdrop={backdrop}
+      colors={colors}
+      dim={String(dim)}
+      {...(fixedLight ? { "fixed-light": "" } : {})}
+      {...(lazy ? { lazy: "" } : {})}
+    >
+      {children}
+    </liquid-glass>
   );
 }
